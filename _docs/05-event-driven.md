@@ -501,7 +501,7 @@ producer->produce("customer-totals", RdKafka::Topic::PARTITION_UA, RdKafka::Prod
                   o.customer.data(), o.customer.size(), 0, nullptr);  // changelog: replay to rebuild
 ```
 
-Kafka Streams introduced this store-plus-changelog pair as its `KTable`. The C++
+Kafka Streams exposes this store-plus-changelog pair as its `KTable`. The C++
 service keeps the store and mirrors each write to a compacted topic itself, which is
 more code for the identical pattern.
 

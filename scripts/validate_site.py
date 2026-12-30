@@ -30,7 +30,6 @@ Needs python3 stdlib and PyYAML.
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import json
 import re
 import sys
@@ -411,7 +410,12 @@ def load_removed_stack() -> tuple[list[tuple[str, re.Pattern]], list[dict]]:
              for t in cfg["terms"]]
     allow = []
     for a in cfg["allow"]:
-        allow.append({"path": a["path"], "line": re.compile(a["line"]), "why": a["why"], "used": 0})
+        if any(c in a["path"] for c in "*?["):
+            raise ValueError(f"removed-stack.json: allow path must be exact, not a glob: {a['path']}")
+        if not a.get("terms"):
+            raise ValueError(f"removed-stack.json: allow entry needs a non-empty terms list: {a['path']}")
+        allow.append({"path": a["path"], "line": re.compile(a["line"]), "terms": set(a["terms"]),
+                      "why": a["why"], "used": 0})
     return terms, allow
 
 
@@ -468,12 +472,14 @@ def check_removed_stack(rep: Report, report_only: bool) -> None:
             if not ids or (ln, line) in seen:
                 continue
             seen.add((ln, line))
-            hit = [a for a in allow if fnmatch.fnmatchcase(rp, a["path"]) and a["line"].search(line)]
-            if hit:
-                for a in hit:
+            remaining = set(ids)
+            for a in allow:
+                if a["path"] == rp and a["line"].search(line) and a["terms"] & remaining:
                     a["used"] += 1
-                continue
-            sink.append(f"{rp}:{ln}: removed-stack [{', '.join(ids)}]: {line.strip()[:110]}")
+                    remaining -= a["terms"]
+            left = [t for t in ids if t in remaining]
+            if left:
+                sink.append(f"{rp}:{ln}: removed-stack [{', '.join(left)}]: {line.strip()[:110]}")
     for a in allow:
         if not a["used"]:
             rep.errors.append(f"scripts/removed-stack.json: stale allow entry matches nothing: "
@@ -523,6 +529,32 @@ SELF_FENCE_POSITIVE = ["```csharp", "```go", "```python", "  ```java", "~~~kotli
 SELF_FENCE_NEGATIVE = ["```cpp", "```bash", "```", "```text", "````yaml", "```dockerfile"]
 
 
+def allow_hits(rp: str, line: str, terms, allow) -> list[str]:
+    """Term ids on a line that no allow entry covers (same logic as check_removed_stack)."""
+    remaining = set(term_hits(line, terms))
+    for a in allow:
+        if a["path"] == rp and a["line"].search(line) and a["terms"] & remaining:
+            remaining -= a["terms"]
+    return sorted(remaining)
+
+
+def allow_self_test(terms) -> list[str]:
+    allow = [{"path": "x/a.sh", "line": re.compile(r"^PY=python # ok$"), "terms": {"python"}, "why": "t", "used": 0}]
+    out = []
+    if allow_hits("x/a.sh", "PY=python # ok", terms, allow):
+        out.append("allow: an allowlisted term on an allowlisted line must pass")
+    if allow_hits("x/a.sh", "PY=python # ok Quarkus", terms, allow) != ["python", "quarkus"]:
+        out.append("allow: an anchored entry must not cover a longer line carrying another term")
+    allow[0]["line"] = re.compile(r"PY=python")
+    if allow_hits("x/a.sh", "PY=python with Quarkus", terms, allow) != ["quarkus"]:
+        out.append("allow: an extra term on an allowlisted line must still fail")
+    if allow_hits("x/dir/a.sh", "PY=python", terms, allow) != ["python"]:
+        out.append("allow: a non-allowlisted path must not be covered")
+    if allow_hits("x/a.sh.bak", "PY=python", terms, allow) != ["python"]:
+        out.append("allow: a path that only shares a prefix must not be covered")
+    return out
+
+
 def self_test() -> int:
     terms, _ = load_removed_stack()
     failures = []
@@ -544,6 +576,7 @@ def self_test() -> int:
         i = fence_info(s)
         if i is None or i not in FENCE_LANGS:
             failures.append(f"fence should be accepted: {s!r}")
+    failures += allow_self_test(terms)
     ex = json.dumps({"elements": [{"text": "Spring\nplain", "originalText": "Spring\nplain"}],
                      "appState": {"note": "Quarkus"}})
     got = [t for _, t in excalidraw_lines(ex)]
@@ -551,7 +584,7 @@ def self_test() -> int:
         failures.append("excalidraw: element text must be scanned and other JSON values ignored")
     for f in failures:
         print(f"self-test FAIL: {f}")
-    n = len(SELF_POSITIVE) + len(SELF_NEGATIVE) + len(SELF_FENCE_POSITIVE) + len(SELF_FENCE_NEGATIVE) + 1
+    n = len(SELF_POSITIVE) + len(SELF_NEGATIVE) + len(SELF_FENCE_POSITIVE) + len(SELF_FENCE_NEGATIVE) + 1 + 5
     print(f"validate_site self-test: {n} cases, {len(failures)} failure(s)", file=sys.stderr)
     return 1 if failures else 0
 

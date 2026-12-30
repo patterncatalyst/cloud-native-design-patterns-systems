@@ -210,37 +210,22 @@ HPA reason about a pod, and binary framing is what keeps the backplane cheap.
 ## Backpressure in practice
 
 The performance table lists bounded send buffers as a lever; here is what that looks
-like. The idea is simple: each connection gets a fixed-size outbound queue. When the
-queue is full (because the client is reading slower than you are writing), you either
-**drop the message** (acceptable for live-updating dashboards where the next update
-replaces the stale one) or **disconnect the client** (preferable when every message
-must be delivered and the client is stuck):
+like with Drogon. `WebSocketConnection::send` never blocks: it appends the frame to the
+connection's output buffer, and that buffer has no limit. A client that reads slower
+than the server writes therefore grows the buffer until the pod runs out of memory, and
+the server cannot see the problem from `send` alone.
 
-{% include codetabs.html langs="C++" %}
-```cpp
-struct ClientState {
-    drogon::WebSocketConnectionPtr conn;
-    std::deque<std::string> outbox;                   // also the resume window
-    static constexpr std::size_t MAX_BUFFER = 100;
-};
+The bound has to be counted by the application. Keep a window of frames each connection
+has not yet acknowledged: the client acks a sequence number, and every frame up to that
+number leaves the window. When the window is full, the policy depends on the feed. A
+**must-deliver** client is closed with close code 1008 (policy violation), because it is
+stuck and a reconnect with resume replays what it missed. A **live feed** such as a
+dashboard skips the new update, because the next update replaces the stale one anyway.
 
-void enqueue(ClientState& cs, std::string frame, bool must_deliver) {
-    if (cs.outbox.size() >= ClientState::MAX_BUFFER) {
-        if (must_deliver) {                           // stuck client: disconnect
-            LOG_WARN << "slow consumer, closing connection";
-            cs.conn->shutdown(drogon::CloseCode::kViolation, "send buffer full");
-            return;
-        }
-        cs.outbox.pop_front();                        // live feed: drop the oldest
-    }
-    cs.outbox.push_back(std::move(frame));
-    cs.conn->send(cs.outbox.back());
-}
-```
-
-The same pattern applies in any language: a bounded queue per connection, drained
-by a dedicated writer thread or task. Without it, a single slow client grows an
-unbounded buffer until the pod OOMs.
+The example's per-connection buffer today is a replay history: it keeps the last 100
+frames so a reconnecting client can resume from its last sequence number, and it drops
+the oldest entry when it is full. It does not track acknowledgements, so it does not
+bound the output buffer; an acknowledgement window is the design to add on top of it.
 
 ## A cloud-native WebSocket checklist
 

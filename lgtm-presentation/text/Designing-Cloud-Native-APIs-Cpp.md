@@ -1026,7 +1026,7 @@ p. 57
 
 p. 58
 
-> Six tools that pay for themselves before you ever hit production. The pattern across all of them: exercise the system from outside, watch what the platform reports back, fix the gap between expectation and observation. C++ specific: perf and eBPF-based profilers are far more useful in C++ than in managed runtimes — flame graphs against DWARF symbols show you the actual function names, no interpreter or JIT layer to peel back. Pyroscope's eBPF profiler can attach to a running Drogon binary with zero source changes and produce continuous flame graphs in Grafana. Worth turning on in staging from day one.
+> Six tools that pay for themselves before you ever hit production. The pattern across all of them: exercise the system from outside, watch what the platform reports back, fix the gap between expectation and observation. C++ specific: perf and eBPF-based profilers map straight onto C++ code — flame graphs against DWARF symbols show the actual function names of the running binary. Pyroscope's eBPF profiler can attach to a running Drogon binary with zero source changes and produce continuous flame graphs in Grafana. Worth turning on in staging from day one.
 
 ## [071] Security (sldId 326)
 
@@ -1055,7 +1055,7 @@ p. 59
 
 p. 60
 
-> The 4 C's in detail with C++-specific notes added at each layer where they matter. Container: a C++ binary compiled with all dependencies statically linked can run on gcr.io/distroless/static-debian12 or even FROM scratch — image sizes in the single-digit MB are routine, attack surface is minimal. Code: the C++ controls (compiler hardening flags, sanitisers in CI) catch a class of bugs that managed runtimes don't have at all but the C++ ecosystem has tooling for. Pin them in your CMake preset and they're free thereafter. The cross-cutting rule is the headline: defence in depth means controls at every layer, not just the one you find convenient.
+> The 4 C's in detail with C++-specific notes added at each layer where they matter. Container: a C++ binary compiled with all dependencies statically linked can run on gcr.io/distroless/static-debian12 or even FROM scratch — image sizes in the single-digit MB are routine, attack surface is minimal. Code: the C++ controls (compiler hardening flags, sanitisers in CI) catch memory-safety bugs, and the C++ ecosystem has mature tooling for them. Pin them in your CMake preset and they're free thereafter. The cross-cutting rule is the headline: defence in depth means controls at every layer, not just the one you find convenient.
 
 ## [074] SECURITY · Seven patterns to know (sldId 329)
 
@@ -2398,7 +2398,7 @@ RAII, std::stop_token, SIGTERM: the C++ toolkit.
 
 p. 137
 
-> Graceful shutdown is where C++ has a clear advantage in cloud-native architecture. The language gives you tools (RAII, std::stop_token, deterministic destruction) that managed runtimes don't have, but you have to apply them consistently. This appendix is the architectural framing; Example 21 is the runnable C++ version, and cpp-statelessness Doc 09 covers the readiness and signal-handling side (patterncatalyst.github.io/cpp-statelessness/docs/09-health-checks/).
+> Graceful shutdown is where C++ has a clear advantage in cloud-native architecture. The language gives you tools (RAII, std::stop_token, deterministic destruction) for deterministic cleanup, and you apply them consistently. This appendix is the architectural framing; Example 21 is the runnable C++ version, and cpp-statelessness Doc 09 covers the readiness and signal-handling side (patterncatalyst.github.io/cpp-statelessness/docs/09-health-checks/).
 
 ## [161] APPENDIX H · SHUTDOWN · What happens when Kubernetes stops a pod (sldId 416)
 

@@ -1,0 +1,5 @@
+{"ops": [
+ {"op":"replace","scope":"notes","find":"perf and eBPF-based profilers are far more useful in C++ than in managed runtimes — flame graphs against DWARF symbols show you the actual function names, no interpreter or JIT layer to peel back.","repl":"perf and eBPF-based profilers map straight onto C++ code — flame graphs against DWARF symbols show the actual function names of the running binary.","expect":1,"sldIds":[325]},
+ {"op":"replace","scope":"notes","find":"catch a class of bugs that managed runtimes don't have at all but the C++ ecosystem has tooling for.","repl":"catch memory-safety bugs, and the C++ ecosystem has mature tooling for them.","expect":1,"sldIds":[328]},
+ {"op":"replace","scope":"notes","find":"(RAII, std::stop_token, deterministic destruction) that managed runtimes don't have, but you have to apply them consistently.","repl":"(RAII, std::stop_token, deterministic destruction) for deterministic cleanup, and you apply them consistently.","expect":1,"sldIds":[415]}
+]}

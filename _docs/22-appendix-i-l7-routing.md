@@ -189,8 +189,7 @@ experts own, separate from the dispatcher, and changes without redeploying the s
    alt="Routing by business rules inside the service. Inputs from REST, WebSocket, or Kafka reach an in-service router that enriches the order with context, evaluates an externalised ruleset in a rule engine (Lua rules run through sol2 in a sandboxed interpreter), and dynamically dispatches to a list of destinations. The router fans out to service A on a Kafka topic, service B over HTTP, and a DLQ/audit topic. The rule engine sits beside the router and is consulted per request."
    caption="Figure I.6: When routing depends on a business rule, the service's router evaluates an externalised ruleset and dispatches to services A, B, or a DLQ" %}
 
-Each ecosystem composes this from its own rule engine (a Rete forward-chaining engine in
-most cases) feeding a small dispatcher. First the **ruleset**, read as a set of "when … then …"
+The C++ service composes this from sol2 + Lua feeding a small dispatcher. First the **ruleset**, read as a set of "when … then …"
 statements that set a list of destinations:
 
 {% include codetabs.html langs="C++" %}

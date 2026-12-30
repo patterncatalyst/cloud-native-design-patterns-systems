@@ -104,11 +104,13 @@ coordination) and the requirement that both input and output live on the same Ka
 cluster.
 
 ```properties
-transactional.id=stream-processor-0   # stable per instance; implies idempotence
-isolation.level=read_committed        # consumers skip aborted transactions
-enable.auto.commit=false              # offsets commit inside the transaction
+transactional.id=stream-processor-0   # producer: stable per instance; implies idempotence
+isolation.level=read_committed        # consumer: skips aborted transactions
+enable.auto.commit=false              # consumer: offsets commit inside the transaction
 # Requires: Kafka broker >= 2.5
 ```
+
+The example in this chapter does not set these: it runs at-least-once.
 
 For most services in this stack, **at-least-once plus idempotency** is the right
 default: it is simpler, works across cluster boundaries, and the idempotency

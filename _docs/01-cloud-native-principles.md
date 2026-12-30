@@ -148,8 +148,8 @@ Two ideas run through that code:
    **status code**, not the body: Kubernetes counts any answer from 200 to 399 as
    ready, so `/readyz` answers `503` (with `"status": "down"` in the body for
    people) when the database is unreachable. The service writes the two handlers by
-   hand and serves them at `/healthz` and `/readyz`, the paths the Deployment's
-   probes name.
+   hand and serves them at `/healthz` and `/readyz`, the paths the Kubernetes liveness and
+   readiness probes call.
 
 Notice what *isn't* here: no retry logic, no scaling code, no port-binding
 plumbing. Those are the right column of Figure 1.3: the platform's job.
