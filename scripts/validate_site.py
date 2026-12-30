@@ -15,13 +15,22 @@ Checks _docs/*.md, _parts/*.md, _example_pages/*.md and index.html:
      (on by default; --allow-podman turns it off); lgtm-presentation/ is included
   8. no positional terms in lgtm-presentation/*.md and lgtm-presentation/text/*.md
   9. the stale-stack denylist (scripts/deck-denylist.json) over lgtm-presentation/text/*.md
+ 10. removed-stack: no name of a removed language, framework or library
+     (scripts/removed-stack.json) anywhere in the reader-facing scan set, code fences
+     included; allow entries match by path glob + line regex, and an entry that
+     suppresses nothing is an error
+ 11. fenced code info strings in _docs, _parts, _example_pages and examples/**/*.md
+     come from a language-neutral allowed set
 
-Optional: --allow-podman, --fail-on-warn. Output is `path:line: message`. Exit 1 on errors.
+Optional: --allow-podman, --fail-on-warn, --report (rule 10 and 11 hits are printed
+but do not fail), --self-test (rule 10/11 matchers against fixed strings).
+Output is `path:line: message`. Exit 1 on errors.
 Needs python3 stdlib and PyYAML.
 """
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import re
 import sys
@@ -79,6 +88,7 @@ class Report:
     def __init__(self) -> None:
         self.errors: list[str] = []
         self.warnings: list[str] = []
+        self.notes: list[str] = []  # --report mode: hits that do not fail the run
 
     def error(self, path: Path, line: int, msg: str) -> None:
         self.errors.append(f"{rel(path)}:{line}: {msg}")
@@ -376,12 +386,187 @@ def check_denylist(rep: Report) -> None:
                     rep.error(p, i, f"denylist [{e['id']}] {e['why']}: {line.strip()[:100]}")
 
 
+REMOVED_STACK = ROOT / "scripts" / "removed-stack.json"
+REMOVED_DIRS_SKIP = {"node_modules", ".git", "_site", ".bundle", "vendor", "build", ".cache", ".conan"}
+# Paths (globs relative to ROOT) scanned by rule 10; Excalidraw files are parsed as JSON.
+REMOVED_GLOBS = [
+    "_docs/*", "_parts/*", "_example_pages/*", "_includes/*", "_layouts/*",
+    "index.html", "README.md", "diagrams.html", "bibliography.md",
+    "assets/js/*.js", "assets/diagrams/*.svg", "assets/diagrams/*.excalidraw",
+    "examples/**/*.md", "examples/**/verify.sh", "examples/**/k8s/*.sh",
+    "examples/**/cpp/**/*.cpp", "examples/**/cpp/**/*.hpp", "examples/**/cpp/**/*.h",
+    "lgtm-presentation/text/*.md",
+]
+# Rule 11: language-neutral fence info strings (empty string = bare fence).
+FENCE_LANGS = {
+    "", "cpp", "rust", "bash", "sh", "yaml", "json", "proto", "graphql", "lua", "http",
+    "properties", "sql", "text", "toml", "dockerfile",
+}
+FENCE_GLOBS = ["_docs/*.md", "_parts/*.md", "_example_pages/*.md", "examples/**/*.md"]
+
+
+def load_removed_stack() -> tuple[list[tuple[str, re.Pattern]], list[dict]]:
+    cfg = json.loads(REMOVED_STACK.read_text(encoding="utf-8"))
+    terms = [(t["id"], re.compile(t["regex"], re.I if "i" in t.get("flags", "") else 0))
+             for t in cfg["terms"]]
+    allow = []
+    for a in cfg["allow"]:
+        allow.append({"path": a["path"], "line": re.compile(a["line"]), "why": a["why"], "used": 0})
+    return terms, allow
+
+
+def removed_stack_files() -> list[Path]:
+    seen: dict[Path, None] = {}
+    for g in REMOVED_GLOBS:
+        for p in sorted(ROOT.glob(g)):
+            if p.is_file() and not (REMOVED_DIRS_SKIP & set(p.relative_to(ROOT).parts)):
+                seen[p] = None
+    return list(seen)
+
+
+def excalidraw_lines(raw: str) -> list[tuple[int, str]]:
+    """(line, text) for every element text/originalText, split on newlines."""
+    raw_lines = raw.split("\n")
+    out = []
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return list(enumerate(raw_lines, 1))  # not JSON: scan it as plain text
+    for el in data.get("elements", []):
+        for key in ("text", "originalText"):
+            val = el.get(key)
+            if not isinstance(val, str) or not val:
+                continue
+            for piece in val.split("\n"):
+                ln = 1
+                needle = json.dumps(piece, ensure_ascii=False)[1:-1][:40]
+                for n, rl in enumerate(raw_lines, 1):
+                    if needle and needle in rl:
+                        ln = n
+                        break
+                out.append((ln, piece))
+    return out
+
+
+def term_hits(line: str, terms: list[tuple[str, re.Pattern]]) -> list[str]:
+    return [tid for tid, rx in terms if rx.search(line)]
+
+
+def check_removed_stack(rep: Report, report_only: bool) -> None:
+    terms, allow = load_removed_stack()
+    sink = rep.notes if report_only else rep.errors
+    for p in removed_stack_files():
+        rp = p.relative_to(ROOT).as_posix()
+        try:
+            raw = p.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        lines = excalidraw_lines(raw) if p.suffix == ".excalidraw" else list(enumerate(raw.split("\n"), 1))
+        seen = set()
+        for ln, line in lines:
+            ids = term_hits(line, terms)
+            if not ids or (ln, line) in seen:
+                continue
+            seen.add((ln, line))
+            hit = [a for a in allow if fnmatch.fnmatchcase(rp, a["path"]) and a["line"].search(line)]
+            if hit:
+                for a in hit:
+                    a["used"] += 1
+                continue
+            sink.append(f"{rp}:{ln}: removed-stack [{', '.join(ids)}]: {line.strip()[:110]}")
+    for a in allow:
+        if not a["used"]:
+            rep.errors.append(f"scripts/removed-stack.json: stale allow entry matches nothing: "
+                              f"{a['path']} /{a['line'].pattern}/ ({a['why']})")
+
+
+def fence_info(line: str) -> str | None:
+    """Info string of an opening fence line (first word), or None if not a fence."""
+    m = FENCE.match(line)
+    if not m:
+        return None
+    rest = line[m.end():].strip()
+    if m.group(2)[0] == "`" and "`" in rest:
+        return None  # inline code span such as ```x```, not a fence
+    return rest.split()[0].lower() if rest else ""
+
+
+def check_fence_languages(rep: Report, report_only: bool) -> None:
+    sink = rep.notes if report_only else rep.errors
+    files: dict[Path, None] = {}
+    for g in FENCE_GLOBS:
+        for p in sorted(ROOT.glob(g)):
+            if p.is_file() and not (REMOVED_DIRS_SKIP & set(p.relative_to(ROOT).parts)):
+                files[p] = None
+    for p in files:
+        lines = p.read_text(encoding="utf-8").split("\n")
+        for s_, _e in fenced_regions(lines):
+            info = fence_info(lines[s_])
+            if info is not None and info not in FENCE_LANGS:
+                sink.append(f"{rel(p)}:{s_ + 1}: fence language {info!r} not allowed "
+                            f"(allowed: {', '.join(sorted(x for x in FENCE_LANGS if x))})")
+
+
+SELF_POSITIVE = [  # (term id, string that must hit)
+    ("spring", "Spring Boot"), ("quarkus", "a Quarkus app"), ("smallrye", "smallrye-reactive"),
+    ("dotnet-dot", "the .NET runtime"), ("dotnet", "dotnet run"), ("csharp", "C# records"),
+    ("aspnet", "ASP.NET Core"), ("signalr", "SignalR hub"), ("fastapi", "FastAPI route"),
+    ("python", "embed Python via pybind11"), ("golang", "golang service"), ("go", "written in Go"),
+    ("go", "Go services"), ("jvm", "on the JVM"), ("clr", "the CLR"), ("gc", "garbage collection"),
+    ("gc", "garbage-collected"), ("virtual-threads", "virtual threads"), ("java", "Java 25"),
+    ("kafka-streams", "Kafka Streams"), ("jakarta", "Jakarta EE"), ("cdi", "CDI beans"),
+    ("resilience4j", "Resilience4j"), ("polly", "Polly policy"), ("yarp", "YARP proxy"),
+]
+SELF_NEGATIVE = ["springing", "filters.network", "python3", "go deep", "read garbage",
+                 "going", "Pollyanna", "a go-between", "ASP.NETless".lower()]
+SELF_FENCE_POSITIVE = ["```csharp", "```go", "```python", "  ```java", "~~~kotlin"]
+SELF_FENCE_NEGATIVE = ["```cpp", "```bash", "```", "```text", "````yaml", "```dockerfile"]
+
+
+def self_test() -> int:
+    terms, _ = load_removed_stack()
+    failures = []
+    by_id = dict(terms)
+    for tid, s in SELF_POSITIVE:
+        if tid not in by_id:
+            failures.append(f"term id {tid!r} missing from removed-stack.json")
+        elif not by_id[tid].search(s):
+            failures.append(f"[{tid}] should hit: {s!r}")
+    for s in SELF_NEGATIVE:
+        h = term_hits(s, terms)
+        if h:
+            failures.append(f"should not hit {s!r}, hit {h}")
+    for s in SELF_FENCE_POSITIVE:
+        i = fence_info(s)
+        if i is None or i in FENCE_LANGS:
+            failures.append(f"fence should be rejected: {s!r}")
+    for s in SELF_FENCE_NEGATIVE:
+        i = fence_info(s)
+        if i is None or i not in FENCE_LANGS:
+            failures.append(f"fence should be accepted: {s!r}")
+    ex = json.dumps({"elements": [{"text": "Spring\nplain", "originalText": "Spring\nplain"}],
+                     "appState": {"note": "Quarkus"}})
+    got = [t for _, t in excalidraw_lines(ex)]
+    if "Spring" not in got or any("Quarkus" in t for t in got):
+        failures.append("excalidraw: element text must be scanned and other JSON values ignored")
+    for f in failures:
+        print(f"self-test FAIL: {f}")
+    n = len(SELF_POSITIVE) + len(SELF_NEGATIVE) + len(SELF_FENCE_POSITIVE) + len(SELF_FENCE_NEGATIVE) + 1
+    print(f"validate_site self-test: {n} cases, {len(failures)} failure(s)", file=sys.stderr)
+    return 1 if failures else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--allow-podman", action="store_true",
                     help="skip the check that fails on any 'podman' reference (on by default)")
     ap.add_argument("--fail-on-warn", action="store_true", help="treat warnings as errors")
+    ap.add_argument("--report", action="store_true",
+                    help="print removed-stack and fence-language hits without failing on them")
+    ap.add_argument("--self-test", action="store_true", help="check the rule 10/11 matchers and exit")
     args = ap.parse_args()
+    if args.self_test:
+        return self_test()
 
     files: list[Path] = []
     for g in SITE_GLOBS:
@@ -393,9 +578,14 @@ def main() -> int:
         check_podman(rep, files)
     check_deck_markdown(rep)
     check_denylist(rep)
+    check_removed_stack(rep, args.report)
+    check_fence_languages(rep, args.report)
 
-    for line in rep.errors + rep.warnings:
+    for line in rep.errors + rep.warnings + rep.notes:
         print(line)
+    if rep.notes:
+        print(f"validate_site: report mode, {len(rep.notes)} rule 10/11 hit(s) not counted as errors",
+              file=sys.stderr)
     failed = bool(rep.errors) or (args.fail_on_warn and bool(rep.warnings))
     print(f"validate_site: {len(files)} files, {len(rep.errors)} error(s), "
           f"{len(rep.warnings)} warning(s)", file=sys.stderr)
