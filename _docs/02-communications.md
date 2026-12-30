@@ -75,8 +75,8 @@ Task<> Orders::place(HttpRequestPtr req, auto cb) {
 
 The `events.publish("order.placed", …)` line is shown in simplified form here so the focus
 stays on the edge concerns; **04 · Data** makes that emission transactionally safe
-with the outbox. FastAPI, Spring, and the others also emit an OpenAPI document
-automatically, which becomes the registered contract.
+with the outbox. Drogon generates no OpenAPI document from its handlers, so the OpenAPI YAML is
+written first and registered as the contract, and the controller implements it.
 
 ## gRPC for internal calls
 

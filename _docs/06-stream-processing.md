@@ -40,8 +40,7 @@ database in the hot path.
 
 Here is the canonical example, revenue per merchant in tumbling five-minute
 windows. The C++ example keeps bounded state in-process and reaches for Flink only
-when the state outgrows a single worker. Kafka Streams is the JVM route to the same
-aggregation.
+when the state outgrows a single worker.
 
 {% include codetabs.html langs="C++" %}
 
@@ -73,9 +72,9 @@ bool commit_batch() {                            // after each batch of up to 50
 
 The topology is: read `order.placed`, group by merchant, bucket into
 five-minute windows, fold each window into a running total, and write the result to
-a derived `revenue.by-merchant` stream. Libraries such as Kafka Streams, Streamiz,
-faust-streaming and goka give a window a changelog-backed store: kill the pod and the
-state rebuilds by replaying the changelog topic. The C++ code keeps the window map in process,
+a derived `revenue.by-merchant` stream. A changelog-backed store (the state store and changelog pair from
+**05 · Event-Driven**) would let a window survive a pod kill, because the state
+rebuilds by replaying the changelog topic. The C++ code keeps the window map in process,
 which is fine while the state is bounded; once you need joins or state larger than a
 worker, that is the signal to move to a dedicated engine like Flink rather than
 hand-roll it.
@@ -97,17 +96,18 @@ the approach this book prefers; paired with **idempotent handlers** (the same
 discipline from the event-driven and workflows chapters), reprocessing is a no-op
 and the combination is effectively once.
 
-**Exactly-once**: process each message exactly once, even across crashes. Kafka's
-`processing.guarantee=exactly_once_v2` wraps the consume-transform-produce cycle in
-a transaction: the offset commit and the output record are written atomically, so a
-crash either rolls back both or commits both. The cost is higher latency (transaction
+**Exactly-once**: process each message exactly once, even across crashes. Kafka
+transactions wrap the consume-transform-produce cycle: the producer writes the
+output records and the consumer's offsets in one transaction
+(`send_offsets_to_transaction`), so a crash either rolls back both or commits both. The cost is higher latency (transaction
 coordination) and the requirement that both input and output live on the same Kafka
 cluster.
 
-```yaml
-# Kafka Streams config for exactly-once (JVM stacks)
-processing.guarantee: exactly_once_v2    # atomic consume-transform-produce
-# Requires: Kafka broker ≥ 2.5, transactional.id auto-assigned per task
+```properties
+transactional.id=stream-processor-0   # stable per instance; implies idempotence
+isolation.level=read_committed        # consumers skip aborted transactions
+enable.auto.commit=false              # offsets commit inside the transaction
+# Requires: Kafka broker >= 2.5
 ```
 
 For most services in this stack, **at-least-once plus idempotency** is the right
@@ -120,8 +120,8 @@ where double-counting would be incorrect rather than merely redundant.
 ## Beyond tumbling windows
 
 The revenue example uses a tumbling window: fixed-size, non-overlapping buckets.
-Kafka Streams, faust-streaming, and Streamiz support three other window types, each suited to
-a different access pattern:
+Stream processors offer other window types, each suited to a different access
+pattern:
 
 {% include excalidraw.html
    file="06-window-types"
@@ -145,15 +145,16 @@ them, and the session window captures that shape without you picking an arbitrar
 bucket size.
 
 **Late-arriving data**: an event whose timestamp falls inside an already-closed
-window. Kafka Streams handles this with a **grace period**: windows stay open for
-an additional duration after their nominal close, accepting late events. Events
-that arrive after the grace period are dropped (or routed to a dead-letter topic).
+window. A **grace period** keeps a window open for an additional duration after its
+nominal close, accepting late events. Events that arrive after the grace period are
+dropped (or routed to a dead-letter topic). The example sets no grace period, so it
+drops late records.
 Flink extends this with **watermarks**, a system-wide notion of "how far behind
 event-time we expect to be", which is essential for multi-source joins where
 sources have different latencies.
 
-**When to reach for Flink**: in-process stream processing (Kafka Streams, faust-streaming,
-Streamiz, goka, the C++ loop in this chapter's example) works well for single-topic,
+**When to reach for Flink**: in-process stream processing, such as the C++
+loop in this chapter's example, works well for single-topic,
 bounded-state computations. Once you need **stream-to-stream joins** (correlate
 orders with payments by key and time), **state larger than a single worker's
 memory**, or **exactly-once across multiple Kafka clusters**, a dedicated engine

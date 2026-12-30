@@ -165,10 +165,8 @@ Read the listing as if you were typing it yourself, and four moves appear:
    event is coming.
 3. **Persist the outbox row in the same transaction.** This is the line people
    are tempted to "optimise" into a Kafka call. Don't. Writing a row to an
-   `outbox` table keeps the event inside the transaction's atomicity. Frameworks
-   such as Quarkus can hide the row behind an event API with
-   `debezium-quarkus-outbox`, which brings its own table layout; the example writes a
-   plain `outbox` row instead, so one table and one connector serve every service.
+   `outbox` table keeps the event inside the transaction's atomicity. The example writes a
+   plain `outbox` row, so one table and one connector serve every service.
 4. **Commit, and stop.** No broker call sits on the request path. Debezium, an
    independent connector, reads the committed outbox rows from the WAL and
    publishes them. If Kafka is down when the request runs, the order still

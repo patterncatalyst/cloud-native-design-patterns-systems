@@ -88,8 +88,10 @@ property is the point of GraphQL: unrequested fields cost nothing.
 
 The trap to know is **N+1**: resolve `stock` naively for a list of 100 orders and
 you fire 100 gRPC calls. Production gateways batch with a **DataLoader**: collect
-the keys requested in one tick, make one batched back-end call. HotChocolate ships
-one; Strawberry, the JVM servers, and the others have equivalents. When you write
+the keys requested in one tick, make one batched back-end call. The C++ gateway keeps a
+per-request loader in cppgraphqlgen's `RequestState`: the query resolvers register
+the SKUs they return, and the first `stock` resolver makes one `GetStockBatch` call
+for all of them. When you write
 a per-field resolver that calls another service, assume you will need batching.
 
 ## Three ways to compose, and where each belongs
