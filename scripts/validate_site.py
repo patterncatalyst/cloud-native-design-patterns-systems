@@ -457,7 +457,11 @@ def term_hits(line: str, terms: list[tuple[str, re.Pattern]]) -> list[str]:
 
 
 def check_removed_stack(rep: Report, report_only: bool) -> None:
-    terms, allow = load_removed_stack()
+    try:
+        terms, allow = load_removed_stack()
+    except (ValueError, KeyError, json.JSONDecodeError, re.error) as exc:
+        rep.errors.append(f"scripts/removed-stack.json: {exc}")
+        return
     sink = rep.notes if report_only else rep.errors
     for p in removed_stack_files():
         rp = p.relative_to(ROOT).as_posix()

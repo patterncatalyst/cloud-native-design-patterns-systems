@@ -210,8 +210,8 @@ HPA reason about a pod, and binary framing is what keeps the backplane cheap.
 ## Backpressure in practice
 
 The performance table lists bounded send buffers as a lever; here is what that looks
-like with Drogon. `WebSocketConnection::send` never blocks: it appends the frame to the
-connection's output buffer, and that buffer has no limit. A client that reads slower
+like with Drogon. `WebSocketConnection::send` never blocks: it queues whatever the socket does not take
+at once in the connection's output buffer, and that buffer has no limit. A client that reads slower
 than the server writes therefore grows the buffer until the pod runs out of memory, and
 the server cannot see the problem from `send` alone.
 
@@ -222,10 +222,10 @@ number leaves the window. When the window is full, the policy depends on the fee
 stuck and a reconnect with resume replays what it missed. A **live feed** such as a
 dashboard skips the new update, because the next update replaces the stale one anyway.
 
-The example's per-connection buffer today is a replay history: it keeps the last 100
-frames so a reconnecting client can resume from its last sequence number, and it drops
-the oldest entry when it is full. It does not track acknowledgements, so it does not
-bound the output buffer; an acknowledgement window is the design to add on top of it.
+The example's per-connection buffer today keeps the last 100 frames it sent, numbered by
+`seq`, as the start of a resume window. It does not replay them yet (the state is
+dropped on disconnect) and it does not track acknowledgements, so it does not bound the
+output buffer. The acknowledgement window builds on it.
 
 ## A cloud-native WebSocket checklist
 
