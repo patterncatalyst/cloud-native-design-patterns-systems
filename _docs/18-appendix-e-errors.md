@@ -175,9 +175,7 @@ after *N* attempts send it to a dead-letter queue for humans or tooling. Critica
 you **commit the offset either way**, so the main consumer always makes progress. The
 DLQ record carries the original payload plus error and trace headers.
 
-The frameworks differ in how much they do for you. Spring Kafka, SmallRye Reactive
-Messaging express the policy declaratively; with `Confluent.Kafka`, `aiokafka` and
-`rdkafka++` you write the loop yourself, which makes the invariant explicit:
+With `rdkafka++` the service writes the loop itself, which makes the invariant explicit:
 the commit happens on *every* branch.
 
 {% include excalidraw.html

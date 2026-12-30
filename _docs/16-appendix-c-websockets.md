@@ -216,64 +216,31 @@ queue is full (because the client is reading slower than you are writing), you e
 replaces the stale one) or **disconnect the client** (preferable when every message
 must be delivered and the client is stuck):
 
-```csharp
-// bounded send buffer — drop or disconnect when the client can't keep up
-private readonly Channel<byte[]> _outbox = Channel.CreateBounded<byte[]>(
-    new BoundedChannelOptions(128) { FullMode = BoundedChannelFullMode.DropOldest });
+{% include codetabs.html langs="C++" %}
+```cpp
+struct ClientState {
+    drogon::WebSocketConnectionPtr conn;
+    std::deque<std::string> outbox;                   // also the resume window
+    static constexpr std::size_t MAX_BUFFER = 100;
+};
 
-async Task WriterLoop(WebSocket ws, CancellationToken ct)
-{
-    await foreach (var msg in _outbox.Reader.ReadAllAsync(ct))
-        await ws.SendAsync(msg, WebSocketMessageType.Binary, true, ct);
+void enqueue(ClientState& cs, std::string frame, bool must_deliver) {
+    if (cs.outbox.size() >= ClientState::MAX_BUFFER) {
+        if (must_deliver) {                           // stuck client: disconnect
+            LOG_WARN << "slow consumer, closing connection";
+            cs.conn->shutdown(drogon::CloseCode::kViolation, "send buffer full");
+            return;
+        }
+        cs.outbox.pop_front();                        // live feed: drop the oldest
+    }
+    cs.outbox.push_back(std::move(frame));
+    cs.conn->send(cs.outbox.back());
 }
-```
-
-```go
-// bounded send buffer — disconnect when the client can't keep up
-outbox := make(chan []byte, 128) // bounded: 128 pending messages max
-
-go func() {
-	for msg := range outbox {
-		if err := c.Write(ctx, websocket.MessageBinary, msg); err != nil {
-			return // client too slow — disconnect
-		}
-	}
-}()
 ```
 
 The same pattern applies in any language: a bounded queue per connection, drained
 by a dedicated writer thread or task. Without it, a single slow client grows an
 unbounded buffer until the pod OOMs.
-
-## SignalR and managed backplanes
-
-Everything in this appendix uses raw WebSockets: direct `ws.SendAsync` or
-`c.Write`, manual heartbeats, hand-built backplanes, explicit sequence tracking.
-The appendix stays on raw sockets because they are cross-language, and the patterns (backplane,
-resume, binary framing) are universal.
-
-**SignalR** is ASP.NET Core's real-time abstraction that sits *on top of* WebSockets
-(with automatic fallback to Server-Sent Events or long polling when WebSockets aren't
-available). It provides:
-
-- **Hub abstraction**: strongly typed methods instead of raw message parsing; the
-  server calls `Clients.All.OrderPlaced(order)` and the client receives a typed
-  callback.
-- **Automatic reconnection**: built-in reconnect with configurable backoff, no
-  client-side resume logic needed.
-- **Connection groups**: server-side `Groups.AddToGroupAsync("tenant-A", connectionId)`
-  replaces the per-pod registry + backplane fan-out with a single API call.
-- **Backplane**: `AddStackExchangeRedis()` wires up a Redis backplane for
-  scale-out.
-
-**When SignalR is the right choice**: .NET-only teams where every producer and consumer
-is C#; projects that need automatic fallback transports; teams that want connection
-management and scale-out handled by the framework rather than hand-built. SignalR's
-Redis backplane solves the same problem as the manual Redis pub/sub approach in this
-appendix, but with less code and built-in group semantics.
-
-**When raw WebSockets are the right choice**: polyglot systems, binary protobuf framing (SignalR uses its own MessagePack or JSON protocol),
-or when you need control over the exact wire format for interop with non-.NET clients.
 
 ## A cloud-native WebSocket checklist
 

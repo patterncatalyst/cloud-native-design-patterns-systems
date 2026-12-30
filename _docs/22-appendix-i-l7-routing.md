@@ -45,7 +45,7 @@ decision. A request is a chain of independent L7 decisions across them.
 
 The **edge / ingress** layer (HAProxy, Nginx, Envoy, Traefik) is where TLS terminates and
 coarse host/path routing happens. The **API gateway** (Kong, an Istio gateway,
-Spring Cloud Gateway) handles product-level concerns: authentication, rate limiting,
+Apache APISIX) handles product-level concerns: authentication, rate limiting,
 transformation. The **service mesh** (Istio with Envoy sidecars, or Linkerd) governs
 east/west traffic, giving every internal call mTLS, retries, outlier detection, and
 locality-aware load balancing. And when a decision depends on business rules the platform
@@ -186,7 +186,7 @@ experts own, separate from the dispatcher, and changes without redeploying the s
 
 {% include excalidraw.html
    file="22-business-rule-routing"
-   alt="Routing by business rules inside the service. Inputs from REST, WebSocket, or Kafka reach an in-service router that enriches the order with context, evaluates an externalised ruleset in a rule engine (Drools, NRules or durable-rules, all forward chaining; Lua in C++), and dynamically dispatches to a list of destinations. The router fans out to service A on a Kafka topic, service B over HTTP, and a DLQ/audit topic. The rule engine sits beside the router and is consulted per request."
+   alt="Routing by business rules inside the service. Inputs from REST, WebSocket, or Kafka reach an in-service router that enriches the order with context, evaluates an externalised ruleset in a rule engine (Lua rules run through sol2 in a sandboxed interpreter), and dynamically dispatches to a list of destinations. The router fans out to service A on a Kafka topic, service B over HTTP, and a DLQ/audit topic. The rule engine sits beside the router and is consulted per request."
    caption="Figure I.6: When routing depends on a business rule, the service's router evaluates an externalised ruleset and dispatches to services A, B, or a DLQ" %}
 
 Each ecosystem composes this from its own rule engine (a Rete forward-chaining engine in
@@ -256,8 +256,7 @@ Task<> Orders::route(HttpRequestPtr req, auto cb) {
 }{% endraw %}
 ```
 
-The shapes converge: a forward-chaining rule engine (Drools, NRules, durable-rules, or Lua)
-evaluates the enriched fact and produces a `where_to` list, and a small dispatcher fans the
+The rule engine (Lua rules run through sol2, edited as a `.lua` file) evaluates the enriched fact and produces a `where_to` list, and a small dispatcher fans the
 input out to each destination. The pattern is the classic content-based router from the
 enterprise-integration literature: the value is that the *decision* is data a domain expert
 edits, not code a developer redeploys.
