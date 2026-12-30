@@ -1,6 +1,6 @@
 # R1 plan: GC-prose rewrite
 
-Status: **PLANNED 2026-12-30**, awaiting owner review of the decisions at the end. Branch `release/r01`. Paths are relative to the repo root.
+Status: **APPROVED 2026-12-30**. Owner decisions: (1) cut the 16 SignalR section; (2) one Kafka Streams credit in 05; (3) fix the C++ source comments in R1; (4) keep pybind11 on slide 441; (5) keep README:11 sibling link; (6) replace deck raster images that show removed names; (7) tighten 21 exit check to `^0$`; (8) drop MDC. Step status: S0 done; A1-A6 running. Branch `release/r01`. Paths are relative to the repo root.
 
 
 I re-grepped everything at HEAD `91986b8`. The handoff table missed about a dozen sites. The worst ones are **bare C# and Go code fences in `_docs/16` lines 219-241**, which R0's codetab filter never saw because they sit outside any codetab group. It also missed **five figures** (it only knew about 05-sidecar) and **Drools/NRules/durable-rules, YARP, Polly, Confluent.Kafka/aiokafka**. Those last names are not in the given pattern; a wider sweep found them. The deck text copy has 28 lines to edit. Baseline today: `validate_site.py` reports 38 files, 0 errors; `codetabs_filter.py --check` exits 0; the alt-text parity check prints ok for all 5 figures.

@@ -1,6 +1,6 @@
 # R0 plan: C++ edition split
 
-Status: **APPROVED 2026-12-29**; V1 passed 2026-12-30 (Opus GO after one repair round). P1 (repo create + push) awaits owner OK. Source commit of the copy:
+Status: **APPROVED 2026-12-29**; V1 passed 2026-12-30 (Opus GO after one repair round). P1 done 2026-12-30 (public repo, one-commit main, CI green, ruleset active). Source commit of the copy:
 `e1e2c9bbff0fe8046ea4e27d5108590b51bf527d` (original repo `main`); R8 restores the OpenShift
 material from it. Paths are relative to the repo root. `<skills>` is the installed lgtm-skills copy.
 
@@ -58,7 +58,7 @@ below: file:line of every prose line outside fences still matching
 | B2 | Prose pass `_docs` 14-31 + glossary | 16:528/533; 21; 28 (Appendix O, Figure O.3 caption, `28-newman/cpp`); 31 (Appendix R C++ only); glossary rows | lgtm-professional-voice, lgtm-tutorial, lgtm-minikube-stack | A1 | B | done |
 | C1 | CLAUDE.md + plans of record | rewrite CLAUDE.md (keep C++ stack, infra pins, CI, Conan cache, minikube rules, test tools, site conventions with `langs="C++"`, deck method, publishing rule; drop GC stacks, S13/S14 GC bullets, OpenShift rules → R8 note; add Rust R3+ pointer); `verification-log.md` R0 header; this file's statuses + R1 handoff | lgtm-tutorial, lgtm-professional-voice, lgtm-host-scrub | A*, B* | C | done |
 | V1 | Verify + local orphan commit | all acceptance criteria; `git checkout --orphan r0-fresh r0-work`; one commit as PatternCatalyst; rename branches (`legacy-main` never pushed); gate scan | lgtm-host-scrub, lgtm-github, lgtm-jekyll | C1 | D | done |
-| P1 | **OWNER-GATED** create repo + push | `gh repo create --public` (or `PAGES=1 gh-new-repo.sh`), Pages workflow build, homepage link, watch first CI (cold Conan, long), then `gh-protect-branch.sh site content-ok examples-ok`. Never push `legacy-main`, never `--no-verify`, never `HOST_SCRUB_CONFIG_OK` | lgtm-github | V1 | E | todo |
+| P1 | **OWNER-GATED** create repo + push | `gh repo create --public` (or `PAGES=1 gh-new-repo.sh`), Pages workflow build, homepage link, watch first CI (cold Conan, long), then `gh-protect-branch.sh site content-ok examples-ok`. Never push `legacy-main`, never `--no-verify`, never `HOST_SCRUB_CONFIG_OK` | lgtm-github | V1 | E | done |
 
 A1-A6 touch disjoint files and run in parallel; B1/B2 start after A1; C1, V1, P1 are sequential.
 
@@ -132,6 +132,8 @@ Workflows parse (`actionlint` if installed).
 5. Fix the deck's 5 "all six" lines in R0.
 
 ## R1 handoff
+
+Superseded by `_plans/r1-gc-prose-plan.md`.
 
 Deferred conceptual mentions (outside code fences; line numbers as of the B1 commit). C1 merges B2's list.
 
