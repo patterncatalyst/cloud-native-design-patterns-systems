@@ -24,6 +24,7 @@ The letters J, P, Q and S are gaps left by the split; do not reuse them.
 |-----------|--------|-------|
 | R0 C++ split | done | Published 2026-12-30 as one commit; ruleset active. GC languages, Example 30 and Appendices J/P/Q/S removed; codetabs cut to C++; CI trimmed; site renamed; Example 28 Newman target ported to C++. `_plans/r0-split-plan.md` has the step table and decisions. |
 | R1 GC-prose rewrite | in progress | Conceptual mentions of the removed languages and frameworks that R0 left in place, plus a removed-stack CI guard. `_plans/r1-gc-prose-plan.md` has the rule, per-site table and step table. |
+| R1b WebSockets + protobuf | next | Example 16 sends a versioned protobuf `Envelope` in binary frames with `type` dispatch and groups (the role SignalR played), with new `verify.sh` checks; Appendix C's protobuf section grows a C++ tab. Rust maps it onto axum WebSockets + prost in R7 (no maintained SignalR server exists for Rust). |
 | R3+ Rust | planned | Rust pilot (01 and 05) is the go/no-go gate, then the bulk port, per `_plans/rust-plan.md` (crate stack table, iteration plan, risks). R4 adds Rust rules to lgtm-idiomatic-review in lgtm-skills before the bulk port. |
 | R8 OpenShift Local | planned | Restores Appendix S and `examples/05-event-driven/openshift/` for C++ and Rust from the original repo's commit `e1e2c9b`. Until then OpenShift rules are not carried here. |
 
@@ -39,7 +40,7 @@ required checks are summary jobs that always report:
 | Check | Workflow | Covers |
 |-------|----------|--------|
 | `site` | `pages.yml` | Jekyll build (deploys only on a push to main) |
-| `content-ok` | `content.yml` | `scripts/validate_site.py` (the "Validate before commit" rules, including the positional and stale-stack checks over `lgtm-presentation/`), voice scan, ban tier (`scripts/voice-scan.sh`), `scripts/deck_text.py --check` (the deck text copies), and the `host-ids` leak scan |
+| `content-ok` | `content.yml` | `scripts/validate_site.py` (the "Validate before commit" rules, including the positional and stale-stack checks over `lgtm-presentation/`, the removed-stack and fence-language checks), voice scan, ban tier (`scripts/voice-scan.sh`), `scripts/deck_text.py --check` (the deck text copies), and the `host-ids` leak scan |
 | `examples-ok` | `examples.yml` | needs the jobs `cpp`, `compose`, `scripts` and `k8s` |
 
 Workflows trigger on `push: branches: [main]` plus `pull_request:` (no `paths:` filters).
@@ -185,7 +186,12 @@ k6, Locust.
   green, update `_plans/verification-log.md`, not a chapter footer.
 - **Validate before commit:** front-matter parses; raw-guard balance; **0 unguarded `{{`**;
   each codetab block-count == its `langs` count; referenced figures exist (`.svg` + `.excalidraw`);
-  **0 positional terms**.
+  **0 positional terms**; **0 removed-stack names** (Spring, Quarkus, .NET, C#, Python, Go, JVM, their
+  frameworks and libraries) anywhere in the site, examples, figures or deck text copies, code fences
+  included, except the content-matched entries in `scripts/removed-stack.json` (each with a `why`; an
+  entry that matches nothing fails the build); fence info strings limited to the language-neutral set
+  in `validate_site.py` (no `csharp`, `go`, `python`, `java`). `--report` lists hits without failing;
+  `--self-test` checks the rule itself.
 - **Professional voice:** `scripts/voice-scan.sh` must report 0 ban-tier hits (CI gate in
   `content-ok`). Watch-tier hits are reviewed in context: rewrite them unless the word is
   literal (a machine that fails silently, minikube as the subject, a result table). Scope:
