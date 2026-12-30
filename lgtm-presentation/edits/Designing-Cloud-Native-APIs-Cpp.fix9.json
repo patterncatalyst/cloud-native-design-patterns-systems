@@ -1,0 +1,7 @@
+{
+ "ops": [
+  {"op": "replace", "scope": "both", "find": "patterncatalyst.github.io/cloud-native-design-patterns/bibliography/", "repl": "patterncatalyst.github.io/cloud-native-design-patterns-systems/bibliography/", "expect": 2, "sldIds": [349]},
+  {"op": "replace", "scope": "slide", "find": "patterncatalyst.github.io/cloud-native-design-patterns", "repl": "patterncatalyst.github.io/cloud-native-design-patterns-systems", "expect": 1, "sldIds": [537]},
+  {"op": "replace_picture", "sldId": 537, "shape": "Picture 3", "png": "lgtm-presentation/edits/png/qr-cndp-site.png"}
+ ]
+}

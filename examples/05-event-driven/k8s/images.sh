@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# The Example 05 image table, used by k8s/build-images.sh (minikube). Source it; do not run it.
+# Needs EXAMPLE_DIR (the 05-event-driven directory) and IMAGE_TAG from the caller.
+#
+# 1 language x 3 services = 3 images, all built with docker so the host BuildKit caches apply.
+# Names: localhost/cndp-05/<lang>-<svc>:<tag>.
+
+# shellcheck disable=SC2034  # SERVICES is used by the scripts that source this file
+SERVICES=(order-service shipping-consumer notification-consumer)
+
+# build_args <lang> <svc> prints "<context> <containerfile>" relative to the example directory.
+# Each language has a directory per service, with its own Containerfile.
+build_args() {
+    local lang="$1" svc="$2"
+    echo "${lang}/${svc} Containerfile"
+}
+
+# image_ref <lang> <svc> prints the local image name.
+image_ref() { echo "localhost/cndp-05/${1}-${2}:${IMAGE_TAG}"; }
+
+# build_image <lang> <svc> builds one image from its Containerfile.
+build_image() {
+    local lang="$1" svc="$2" ctx cf
+    read -r ctx cf <<<"$(build_args "$lang" "$svc")"
+    docker build -t "$(image_ref "$lang" "$svc")" -f "$EXAMPLE_DIR/$ctx/$cf" "$EXAMPLE_DIR/$ctx"
+}

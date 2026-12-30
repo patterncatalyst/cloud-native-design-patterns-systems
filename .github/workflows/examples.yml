@@ -1,0 +1,320 @@
+name: Examples
+
+on:
+  # Once per change: on the PR, and on main after the merge.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a PR supersedes the previous run; main runs are never cancelled.
+concurrency:
+  group: examples-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Works out which example projects the change touches. The workflow itself
+  # always runs, so the required `examples-ok` summary job always reports: a
+  # docs-only PR skips every build job and still goes green.
+  #
+  # Each output is a JSON array of project directories (or files, for compose
+  # and scripts). Anything under examples/_infra/, this workflow, or
+  # scripts/ci_changed_projects.py selects everything, as do workflow_dispatch
+  # and a base that cannot be diffed. Run the same script locally to see a
+  # selection: scripts/ci_changed_projects.py --base origin/main
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      cpp: ${{ steps.select.outputs.cpp }}
+      compose: ${{ steps.select.outputs.compose }}
+      scripts: ${{ steps.select.outputs.scripts }}
+      k8s: ${{ steps.select.outputs.k8s }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          base="${PR_BASE:-$PUSH_BEFORE}"
+          python3 scripts/ci_changed_projects.py \
+            --event "$EVENT" --base "$base" --head "$HEAD_SHA" --github-output
+
+  # Cache policy. The repository gets 10 GB of Actions cache, shared by every branch. The rule:
+  # every run RESTORES, only a push to main WRITES, and every ecosystem keeps a small, fixed
+  # number of entries, whatever the number of projects.
+  #   - Conan: one entry per distinct conan.lock (21 distinct locks across the 32 C++
+  #     projects), pruned of sources, build trees and downloads (about 90% of the bytes; only
+  #     the built packages are kept) before main saves it. The per-lock entries stay small
+  #     enough to fit; one shared entry would need a warm job that compiles all 21
+  #     dependency trees (hours), or a single leg's packages would stand in for everyone's.
+  #   - BuildKit image layers (type=gha, mode=min): cache-from always, cache-to on main only.
+  #   - Sizing, measured with `gh api repos/.../actions/caches` earlier in this repo's life:
+  #     unpruned Conan entries 210-668 MB (avg 408 MB, 20 entries); pruned is ~10%
+  #     (25-caching/cpp: 1.6 GB -> 163 MB), budgeted here at 20% = 135 MB for the largest.
+  #     Steady state on main:
+  #       Conan   21 x <=135 MB (typical 80)     <= 2.8 GB
+  #       layers  27 blobs = 200 MB measured     0.25 GB
+  #       Pages   bundler cache                  <= 0.05 GB  (estimate)
+  #       typical 21 x 80 MB + 0.25 + 0.05 = ~2.0 GB; bound ~3.1 GB.
+  #       Peak ~6 GB: a Conan key bump or bulk lock change leaves the superseded per-lock
+  #       entries in place until they age out (7 days unused), and layer blobs do the same.
+  #     Partly measured: the prune ratio (one project, 25-caching/cpp). Estimated: Pages.
+  #     Re-measure the steady state with `gh cache list --key Linux-conan2-` after the first
+  #     main run of this edition. PR refs hold nothing.
+  #   - Hygiene: .github/workflows/cache-cleanup.yml deletes the caches of a PR ref when the
+  #     PR closes; CLAUDE.md ("CI cache budget") has the commands for inspecting and clearing.
+  #
+  # Each C++ service builds in its own Containerfile (Conan 2.33.0 + GCC 15 / C++23 on
+  # UBI 10). The expensive part is compiling the Conan dependency tree (gRPC, Drogon,
+  # OpenTelemetry C++, libpq...): 30+ minutes cold for the largest projects on 4 CPUs. Its
+  # home is a BuildKit cache mount (id cndp-conan2), which neither the runner nor
+  # type=gha carries to the next job, so the cache is round-tripped by hand:
+  #   1. actions/cache restores the directory `conan-cache`, keyed
+  #      `<OS>-conan2-ubi10.2-gcc15-conan2.33.0-<hash of the project's conan.lock>`
+  #      (for example Linux-conan2-ubi10.2-gcc15-conan2.33.0-b4900...). A lock change misses
+  #      the exact key and falls back to the newest cache of the same toolchain
+  #      (restore-keys), so only the changed packages recompile. On a PR this is
+  #      actions/cache/restore (nothing is saved); on main it is actions/cache, whose post
+  #      step saves the directory when the exact key missed.
+  #   2. buildkit-cache-dance injects that directory into the cache mount before the build.
+  #      Its post step extracts the mount afterwards, before the cache post step saves it;
+  #      extraction is skipped everywhere except a push to main with an exact-key miss.
+  #   3. Just before that extraction, on main with a miss, a throwaway build prunes the mount
+  #      and fails the job if no built package is left, so an empty cache is never saved.
+  # On a main miss the builder stage is forced to run (no-cache-filters): the type=gha layer
+  # cache can otherwise satisfy the stage from cache, BuildKit then skips the
+  # `conan install` RUN, the cache mount stays empty and an empty Conan cache would be saved
+  # under the exact key until the next conan.lock change.
+  # Bump the `conan2-ubi10.2-gcc15-conan2.33.0` part of CONAN_KEY below when the
+  # Containerfile base image, GCC or Conan version changes.
+  # The build context is the service directory, or its parent cpp/ directory
+  # for the multi-service examples; scripts/ci_changed_projects.py cpp-context
+  # decides, mirroring each example's compose.yaml.
+  cpp:
+    name: C++ — ${{ matrix.dir }}
+    needs: changes
+    if: needs.changes.outputs.cpp != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      # Toolchain part of the Conan cache key; the runner OS is added per step.
+      CONAN_KEY: conan2-ubi10.2-gcc15-conan2.33.0
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJSON(needs.changes.outputs.cpp) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Locate Containerfile and build context
+        id: ctx
+        env:
+          DIR: ${{ matrix.dir }}
+        run: |
+          test -f "$DIR/conanfile.py" || { echo "::error::no conanfile.py in $DIR"; exit 1; }
+          test -f "$DIR/Containerfile" || { echo "::error::no Containerfile in $DIR"; exit 1; }
+          echo "context=$(python3 scripts/ci_changed_projects.py cpp-context "$DIR")" >> "$GITHUB_OUTPUT"
+          echo "scope=cpp-${DIR//\//-}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+        id: buildx
+      - name: Restore the Conan cache (pull request)
+        id: conan-restore
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: conan-cache
+          key: ${{ runner.os }}-${{ env.CONAN_KEY }}-${{ hashFiles(format('{0}/conan.lock', matrix.dir)) }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.CONAN_KEY }}-
+      - name: Restore the Conan cache (main; saved after the build on a miss)
+        id: conan-main
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache@v6.1.0
+        with:
+          path: conan-cache
+          key: ${{ runner.os }}-${{ env.CONAN_KEY }}-${{ hashFiles(format('{0}/conan.lock', matrix.dir)) }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.CONAN_KEY }}-
+      - name: Inject the Conan cache into the BuildKit cache mount
+        uses: reproducible-containers/buildkit-cache-dance@v3.4.0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          cache-map: |
+            {
+              "conan-cache": { "target": "/root/.conan2", "id": "cndp-conan2" }
+            }
+          skip-extraction: ${{ github.ref != 'refs/heads/main' || steps.conan-main.outputs.cache-hit == 'true' }}
+          # Exact tag (newest published on ghcr; the action's default is :latest).
+          utility-image: ghcr.io/containerd/busybox:1.36@sha256:7b3ccabffc97de872a30dfd234fd972a66d247c8cfc69b0550f276481852627c
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ steps.ctx.outputs.context }}
+          file: ${{ matrix.dir }}/Containerfile
+          push: false
+          cache-from: type=gha,scope=${{ steps.ctx.outputs.scope }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,mode=min,scope={0}', steps.ctx.outputs.scope) || '' }}
+          # Every Containerfile has a `builder` stage (two also run conan in `schemagen`).
+          no-cache-filters: ${{ github.ref == 'refs/heads/main' && steps.conan-main.outputs.cache-hit != 'true' && 'builder,schemagen' || '' }}
+      - name: Prune the Conan cache mount before it is extracted and saved
+        if: github.ref == 'refs/heads/main' && steps.conan-main.outputs.cache-hit != 'true'
+        env:
+          BUILDER: ${{ steps.buildx.outputs.name }}
+        run: |
+          # Conan keeps build trees (p/b/<id>/b), recipe sources (p/<id>/s) and download
+          # archives (p/*/d) next to the built packages (p/b/<id>/p): about 90% of the bytes.
+          # A rebuild fetches them again, so only the packages are worth saving. Measured on
+          # 25-caching/cpp: 1.6 GB -> 163 MB, and the next conan install is all cache hits.
+          # The RUN fails (and so does the job) when no built package (p/b/<id>/p) is left, so
+          # an empty cache is never extracted and saved. On 25-caching/cpp 13 are left.
+          # The STAMP build arg keeps BuildKit from reusing a cached RUN; --no-cache would
+          # not do, because it gives the RUN an empty cache mount instead of the real one.
+          empty="$(mktemp -d)"
+          docker buildx build --builder "$BUILDER" --progress=plain \
+            --build-arg "STAMP=$(date +%s%N)" -f - "$empty" <<'EOF'
+          FROM registry.access.redhat.com/ubi10/ubi-minimal:10.2-1791444377
+          ARG STAMP
+          RUN --mount=type=cache,id=cndp-conan2,target=/c,sharing=locked \
+              echo "$STAMP" >/dev/null && du -sh /c \
+              && find /c/p -mindepth 2 -maxdepth 3 -type d \( -name b -o -name s -o -name d \) -prune -exec rm -rf {} + \
+              && du -sh /c \
+              && n="$(find /c/p/b -mindepth 2 -maxdepth 2 -type d -name p 2>/dev/null | wc -l)" \
+              && echo "built packages left: $n" \
+              && [ "$n" -gt 0 ]
+          EOF
+
+  # Compose files and verify.sh scripts are cheap to check, so each kind is one
+  # job that loops over its selection and reports every failure at the end.
+  compose:
+    name: Compose config
+    needs: changes
+    if: needs.changes.outputs.compose != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The runner's bundled compose is older and rejects overriding a service
+      # brought in with include: ("conflicts with imported resource"). Pin the
+      # newest stable compose plugin (v5.6.0) and verify its checksum instead.
+      - name: Install docker compose v5.6.0
+        env:
+          COMPOSE_VERSION: v5.6.0
+        run: |
+          base="https://github.com/docker/compose/releases/download/$COMPOSE_VERSION"
+          mkdir -p "$HOME/.docker/cli-plugins" && cd "$HOME/.docker/cli-plugins"
+          curl -fsSLO "$base/docker-compose-linux-x86_64"
+          curl -fsSL "$base/docker-compose-linux-x86_64.sha256" | sha256sum -c -
+          mv docker-compose-linux-x86_64 docker-compose && chmod +x docker-compose
+          docker compose version
+      - name: docker compose config -q
+        env:
+          FILES: ${{ needs.changes.outputs.compose }}
+        run: |
+          failed=0
+          while IFS= read -r f; do
+            if [ ! -f "$f" ]; then echo "::error file=$f::compose file not found"; failed=1; continue; fi
+            # include: and env_file paths resolve relative to the file.
+            if ! (cd "$(dirname "$f")" && docker compose -f "$(basename "$f")" config -q); then
+              echo "::error file=$f::docker compose config failed"; failed=1
+            fi
+          done < <(jq -r '.[]' <<<"$FILES")
+          exit "$failed"
+
+  scripts:
+    name: Shell scripts
+    needs: changes
+    if: needs.changes.outputs.scripts != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: bash -n and shellcheck
+        env:
+          FILES: ${{ needs.changes.outputs.scripts }}
+        run: |
+          failed=0
+          while IFS= read -r f; do
+            if [ ! -f "$f" ]; then echo "::error file=$f::script not found"; failed=1; continue; fi
+            bash -n "$f" || { echo "::error file=$f::bash -n failed"; failed=1; }
+            shellcheck --severity=error "$f" || { echo "::error file=$f::shellcheck failed"; failed=1; }
+          done < <(jq -r '.[]' <<<"$FILES")
+          exit "$failed"
+
+  # Kubernetes manifests: render the infrastructure and the C++ overlay, validate against the
+  # Kubernetes schemas (and the Strimzi ones), and assert the conventions the minikube (k8s/) run
+  # relies on. No cluster is needed. The selector picks examples/<NN>/k8s.
+  k8s:
+    name: Kubernetes manifests
+    needs: changes
+    if: needs.changes.outputs.k8s != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The runner's kubectl is not pinned; install the version the minikube cluster runs.
+      - name: Install kubectl v1.36.5 and kubeconform v0.8.0
+        env:
+          KUBECTL_SHA256: 33bc88a24c3b09cf55bfd59e6ca977881b61fc3f25ab65bc80c65b430248648e
+        run: |
+          mkdir -p "$HOME/.local/bin" && cd "$RUNNER_TEMP"
+          curl -fsSLO https://dl.k8s.io/release/v1.36.5/bin/linux/amd64/kubectl
+          echo "$KUBECTL_SHA256  kubectl" | sha256sum -c -
+          install -m 0755 kubectl "$HOME/.local/bin/kubectl"
+          base=https://github.com/yannh/kubeconform/releases/download/v0.8.0
+          curl -fsSLO "$base/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL "$base/CHECKSUMS" | grep ' kubeconform-linux-amd64.tar.gz$' | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+          install -m 0755 kubeconform "$HOME/.local/bin/kubeconform"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Render, validate and assert
+        env:
+          DIRS: ${{ needs.changes.outputs.k8s }}
+          # datreeio/CRDs-catalog pinned to a commit; it carries the Strimzi schemas.
+          CRDS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/63669a570e231d4f1f8396d229a1de512bcf0a34/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+        run: |
+          failed=0
+          while IFS= read -r dir; do
+            [ -d "$dir" ] || { echo "::error::$dir not found"; failed=1; continue; }
+            kubeconform -v
+            kver=1.36.5
+            kubeconform -strict -summary -kubernetes-version "$kver" -schema-location default -schema-location "$CRDS" "$dir/namespace.yaml" || failed=1
+            # Exactly one overlay, cpp, and no other.
+            langs="$(for o in "$dir"/overlays/*/; do basename "$o"; done | sort | tr '\n' ' ')"
+            [ "$langs" = "cpp " ] || { echo "::error::$dir/overlays must be cpp, found: $langs"; failed=1; }
+            targets=("$dir/infra")
+            for o in "$dir"/overlays/*/; do targets+=("${o%/}"); done
+            for t in "${targets[@]}"; do
+              echo "::group::$t"
+              # infra reads the shared schema from ../../db/init, outside its directory.
+              kubectl kustomize --load-restrictor LoadRestrictionsNone "$t" > "$RUNNER_TEMP/render.yaml" || { echo "::error::render failed: $t"; failed=1; echo "::endgroup::"; continue; }
+              kubeconform -strict -summary -kubernetes-version "$kver" -schema-location default -schema-location "$CRDS" "$RUNNER_TEMP/render.yaml" || { echo "::error::kubeconform failed: $t"; failed=1; }
+              if grep -nE 'image: .*:latest|:latest$' "$RUNNER_TEMP/render.yaml"; then echo "::error::$t uses :latest"; failed=1; fi
+              case "$t" in
+                */overlays/*)
+                  lang="$(basename "$t")"
+                  [ "$(grep -cE "image: localhost/cndp-05/${lang}-[a-z-]+:v1$" "$RUNNER_TEMP/render.yaml")" -eq 3 ] || { echo "::error::$t must use 3 images localhost/cndp-05/${lang}-<svc>:v1"; failed=1; }
+                  [ "$(grep -c 'imagePullPolicy: Never' "$RUNNER_TEMP/render.yaml")" -eq 3 ] || { echo "::error::$t must set imagePullPolicy: Never on 3 containers"; failed=1; }
+                  grep -q 'nodePort: 30080' "$RUNNER_TEMP/render.yaml" || { echo "::error::$t lacks nodePort 30080"; failed=1; } ;;
+                */infra)
+                  grep -q 'nodePort: 30300' "$RUNNER_TEMP/render.yaml" || { echo "::error::$t lacks nodePort 30300"; failed=1; }
+                  grep -vE 'image: (docker.io|quay.io)/' <(grep -E '^\s+image: ' "$RUNNER_TEMP/render.yaml") && { echo "::error::$t has an image that is not fully qualified"; failed=1; } ;;
+              esac
+              echo "::endgroup::"
+            done
+          done < <(jq -r '.[]' <<<"$DIRS")
+          exit "$failed"
+
+  # The one check branch protection requires: passes when every job above
+  # succeeded or was skipped by `changes`, fails otherwise.
+  examples-ok:
+    name: examples-ok
+    if: always()
+    needs: [changes, cpp, compose, scripts, k8s]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'to_entries | all(.value.result == "success" or .value.result == "skipped")' <<<"$NEEDS"

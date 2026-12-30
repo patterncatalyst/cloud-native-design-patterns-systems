@@ -1,0 +1,17 @@
+# Jekyll
+_site/
+.jekyll-cache/
+.sass-cache/
+vendor/
+.bundle/
+
+# Example build output
+target/
+build/
+__pycache__/
+*.pyc
+.venv/
+CMakeUserPresets.json
+
+# Jekyll lockfile (the Pages build resolves its own)
+Gemfile.lock

@@ -1,0 +1,51 @@
+# DECISIVE: GitHub excludes examples/ from language stats by default; re-include it.
+examples/** linguist-vendored=false linguist-generated=false linguist-documentation=false
+# ==============================================================================
+# 1. FORCE EXPLICIT LANGUAGE CLASSIFICATION
+# Use this if GitHub misidentifies certain file types.
+# ==============================================================================
+*.py linguist-language=Python
+*.cpp linguist-language=C++
+*.hpp linguist-language=C++
+*.h linguist-language=C++
+
+# ==============================================================================
+# 2. IGNORE BUILD, DEPENDENCY, AND VENDOR DIRECTORIES
+# This stops auto-generated code and packages from dominating your language bar.
+# ==============================================================================
+
+# Python exclusions
+**/__pycache__/* linguist-detectable=false
+**/.venv/* linguist-detectable=false
+**/venv/* linguist-detectable=false
+**/env/* linguist-detectable=false
+**/.egg-info/* linguist-detectable=false
+
+# C++ exclusions
+**/build/* linguist-detectable=false
+**/bin/* linguist-detectable=false
+**/.cmake/* linguist-detectable=false
+
+# ==============================================================================
+# 3. IGNORE DOCUMENTATION AND ASSETS (e.g., HTML/CSS/Markdown)
+# Stops configuration or documentation files from shifting your project stats.
+# ==============================================================================
+**/docs/* linguist-documentation=true
+*.md linguist-documentation=true
+*.html linguist-detectable=false
+*.css linguist-detectable=false
+*.json linguist-detectable=false
+*.yaml linguist-detectable=false
+*.yml linguist-detectable=false
+
+# ==============================================================================
+# JEKYLL SITE CHROME & SLIDE DECKS (added) — site scaffolding, not source.
+# Lets the real lead language (C++) surface on the card.
+# ==============================================================================
+_site/**        linguist-generated
+_layouts/**     linguist-documentation
+_includes/**    linguist-documentation
+assets/**       linguist-documentation
+*.html          linguist-documentation
+presentation/**  linguist-vendored
+presentations/** linguist-vendored

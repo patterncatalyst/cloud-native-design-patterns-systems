@@ -1,0 +1,19 @@
+{
+ "ops": [
+  {"op": "replace", "scope": "both", "find": "Only this step is language-specific; the Newman command is identical for all six.", "repl": "Only this step depends on the service; the Newman command stays the same.", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "One collection, six backends", "repl": "One collection, any backend", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "one collection against six backends", "repl": "one collection against any backend", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "bring up Spring Boot, Quarkus, .NET, Python, C++ or Go, and run the same collection against it.", "repl": "bring up whichever build of the service you have, and run the same collection against it.", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "The only per-language step is starting the service. Each implementation exposes", "repl": "The only build-specific step is starting the service. Each implementation exposes", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "conformance suite for all six implementations: Newman", "repl": "conformance suite for every implementation of the contract: Newman", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "conformance suite for all six implementations. Validate", "repl": "conformance suite for every implementation of the contract. Validate", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "on minikube, in all six languages, and records", "repl": "on minikube, and records", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "three services, all six languages, one node.", "repl": "three services, one node.", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "# all six languages, a fresh namespace for each", "repl": "# every overlay, a fresh namespace for each", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "10 passed, 0 failed in all six languages (", "repl": "10 passed, 0 failed (", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "Spring Boot 361 s · Quarkus 135 s · .NET 134 s · Python 116 s · C++ 103 s · Go 104 s.", "repl": "C++ 103 s.", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "notification-consumer in every language.", "repl": "notification-consumer.", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "every language passed all ten checks with a fresh namespace per language.", "repl": "the C++ overlay passed all ten checks in a fresh namespace.", "expect": 1},
+  {"op": "replace", "scope": "both", "find": "all three services reported in every language.", "repl": "all three services reported.", "expect": 1}
+ ]
+}

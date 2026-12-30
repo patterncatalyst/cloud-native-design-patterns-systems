@@ -1,0 +1,5 @@
+{
+ "ops": [
+  {"op": "replace", "scope": "slide", "find": "Chief Architect, Application Development", "repl": "", "expect": 1, "sldIds": [256]}
+ ]
+}
