@@ -58,7 +58,7 @@ I re-grepped everything at HEAD `91986b8`. The handoff table missed about a doze
 |---|---|---|---|
 | 12:248-249 | "JVM services take the bulkhead from a resilience library (Resilience4j, SmallRye Fault Tolerance) and .NET from System.Threading.RateLimiting." | rewrite | "The bulkhead is service code: a counter per tenant and an RAII permit whose destructor gives the slot back on every exit path, including an exception or an early `co_return`." The Istio sentence stays. |
 | 12:200 | Rego `:=` | keep | False positive. |
-| 16:217-241 | **Bare C# and Go fences, outside any codetab** | rewrite | One `{% include codetabs.html langs="C++" %}` with one `cpp` block of 20 lines or fewer: Drogon `WebSocketConnectionPtr`, a bounded `std::deque` per client with a drop-oldest branch and a disconnect branch. Confirm the close-code enum name against Drogon 1.9.13 headers. Follow the example's `ClientState` (`MAX_BUFFER = 100`, drop-oldest, doubles as the resume window) and run an lgtm-idiomatic-review pass. Codetab groups go from 58 to 59. |
+| 16:217-241 | **Bare C# and Go fences, outside any codetab** | rewrite (SUPERSEDED by repair round 1: block cut, prose only, count stays 58; R1b restores a tab) | One `{% include codetabs.html langs="C++" %}` with one `cpp` block of 20 lines or fewer: Drogon `WebSocketConnectionPtr`, a bounded `std::deque` per client with a drop-oldest branch and a disconnect branch. Confirm the close-code enum name against Drogon 1.9.13 headers. Follow the example's `ClientState` (`MAX_BUFFER = 100`, drop-oldest, doubles as the resume window) and run an lgtm-idiomatic-review pass. Codetab groups go from 58 to 59. |
 | 16:244 | "The same pattern applies in any language:" | keep | Neutral. |
 | 16:248-276 | SignalR section (including `ws.SendAsync`/`c.Write` at 250, "non-.NET clients" at 276) | **owner decision**; default is cut | (A, recommended) delete the section; the checklist already covers binary framing and the backplane. (B) Replace it with a neutral 3-sentence "framework real-time layer" paragraph that names no product. (C) Keep it, with allowlist entries. |
 | 18:178-181 | "Spring Kafka, SmallRye Reactive Messaging express the policy declaratively; with `Confluent.Kafka`, `aiokafka` and `rdkafka++` you write the loop yourself" | rewrite | "With `rdkafka++` the service writes the loop itself, which makes the invariant explicit: the commit happens on *every* branch." |
@@ -219,7 +219,7 @@ Your "automation over advisory" rule applies here: R0's hand grep missed 2 fence
 6. **Guard false positives** (a sentence starting with "Go", for example) cause allowlist churn. Content-matched entries and the stale-entry error keep that small.
 7. **The new 16 C++ block** must not claim a bounded-send API Drogon lacks. Keep it faithful to the example's `ClientState` deque and confirm the close-code enum name.
 8. **Losing reader cues**: with Kafka Streams cut everywhere except one credit, 06 must still say clearly what the C++ loop gives up (no changelog store). The 06:75 rewrite does that.
-9. **The codetab count goes from 58 to 59.** R0's acceptance said 58, but that is a historical record; R7 tooling counts groups dynamically.
+9. (Superseded by repair round 1: the count stays 58 until R1b.) **The codetab count goes from 58 to 59.** R0's acceptance said 58, but that is a historical record; R7 tooling counts groups dynamically.
 
 ## Owner decisions needed
 

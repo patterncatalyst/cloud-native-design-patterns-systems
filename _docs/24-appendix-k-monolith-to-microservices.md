@@ -43,7 +43,7 @@ not merely a stepping stone. It is still one deployable, but with strict in-proc
 boundaries: each module exposes a clear public API (`PlaceOrder`, `ReserveStock`,
 `ChargeCard`) and keeps its internals private. The defining discipline is *enforcement*: not
 a gentlemen's agreement but build tooling that fails CI when one module reaches into
-another's internals (in C++, each module is a CMake library target whose internal include directory is PRIVATE, so another module's include path never reaches it, plus a CI include check like the domain checks of **Appendix F**). You get most of the benefit of microservices
+another's internals (in C++, a module built as a CMake library target keeps its internal headers in a PRIVATE include directory, so another module's include path never reaches them, and a CI step that greps for cross-module includes catches the rest). You get most of the benefit of microservices
 (clear boundaries, replaceable modules, independent reasoning) at a fraction of the
 operational cost: one deployment, one log stream, one debugger session. And if you later need
 to split, it is a small refactor (rename the public API, move the files, ship) not a
