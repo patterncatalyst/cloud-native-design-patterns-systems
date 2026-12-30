@@ -14,8 +14,7 @@ Kafka goes through librdkafka's C++ API (`rdkafka++`) because modern-cpp-kafka i
 
 ## The C++ approach to stream processing
 
-C++ has no Kafka Streams equivalent, so `stream-processor` writes the topology out on
-`rdkafka++` in two stages:
+`stream-processor` writes the topology out explicitly on `rdkafka++`, in two stages:
 
 1. **rekey**: `order.placed` -> parse -> `stream-processor-by-merchant` (key = `merchant_id`, Kafka record time
    carried in the value, so event time survives the hop).

@@ -1,8 +1,8 @@
 """06-stream-processing/cpp/stream-processor: Conan 2 recipe.
 
 Exact pins from ConanCenter (the only remote); static libraries, built with GCC 15 / C++23.
-Kafka is librdkafka's C++ API (rdkafka++); there is no Kafka Streams in the C++ stack, so
-the windowed aggregation is written explicitly (see README).
+Kafka is librdkafka's C++ API (rdkafka++); the windowed aggregation is written explicitly
+on top of it (see README).
 """
 
 from conan import ConanFile

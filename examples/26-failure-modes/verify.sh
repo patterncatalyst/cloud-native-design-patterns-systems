@@ -181,9 +181,9 @@ curl $CURL_OPTS -s -X POST -H 'Content-Type: application/json' \
     -d '{"mode":"healthy"}' "$BACKEND/mode" >/dev/null
 sleep 10
 
-# Poll rather than wait a fixed time: the libraries end the open period at slightly different moments, and the
-# first call after it is the half-open trial (Polly closes after one success, the others after two). A call made
-# while the breaker is still open only gets the fallback, so polling is harmless. Give up after 20 s.
+# Poll rather than wait a fixed time: the open period ends shortly after 10 s, and the breaker closes after
+# 2 successful trial calls in half-open. A call made while the breaker is still open only gets the fallback,
+# so polling is harmless. Give up after 20 s.
 for _ in $(seq 1 20); do
     curl $CURL_OPTS -sf "$EDGE/with-breaker" >/dev/null 2>&1
     curl $CURL_OPTS -sf "$EDGE/breaker-state" 2>/dev/null | grep -q '"state":"closed"' && break

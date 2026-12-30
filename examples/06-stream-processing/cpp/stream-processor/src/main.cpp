@@ -1,8 +1,7 @@
 // stream-processor: order.placed -> tumbling window per merchant -> revenue.by-merchant,
 // written directly on librdkafka's C++ API.
 //
-// The C++ lock has no Kafka Streams equivalent, so the topology is explicit. It mirrors the
-// Go (goka) version and the Kafka Streams one:
+// The topology is explicit, with no stream-processing framework:
 //
 //   1. rekey:     order.placed -> parse -> stream-processor-by-merchant (key = merchant_id,
 //                 the record time is carried over so event time survives the hop)

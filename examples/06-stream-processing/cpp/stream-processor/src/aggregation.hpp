@@ -151,7 +151,7 @@ inline std::string money(const Decimal& d) {
 }
 
 // ---------------------------------------------------------------------------------------
-// Order event parsing. merchant_id follows the Kafka Streams / Go versions: a string is used
+// Order event parsing. merchant_id: a string is used
 // as is, a number or boolean becomes its JSON text, a missing / null / empty / object / array
 // value drops the record. A missing or null total counts as 0; a total that is not a plain
 // decimal is reported to the caller, which logs a WARN and skips the record.

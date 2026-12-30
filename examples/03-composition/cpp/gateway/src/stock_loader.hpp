@@ -54,7 +54,7 @@ public:
     }
 
     // nullopt in the Collect pass, when the lookup failed, and for a SKU the inventory
-    // does not know (the GraphQL field is nullable, like the Python gateway).
+    // does not know (the GraphQL field is nullable).
     std::optional<int> stock(const std::string& sku) {
         if (!serving_) {
             std::lock_guard lock(mu_);
