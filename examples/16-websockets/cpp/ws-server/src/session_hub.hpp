@@ -21,8 +21,6 @@
 
 namespace cndp::ws {
 
-using namespace cndp::ws::v1;  // the generated wire types live in package cndp.ws.v1
-
 using Clock = std::chrono::steady_clock;
 
 inline constexpr std::uint32_t kWireVersion = 1;
@@ -49,7 +47,7 @@ struct Attachment {
 struct SessionInfo {
     std::string session_id;
     std::string client_id;
-    DeliveryMode mode = MUST_DELIVER;
+    v1::DeliveryMode mode = v1::MUST_DELIVER;
     bool attached = false;
     std::vector<std::string> groups;
     std::size_t unacked = 0;
@@ -65,7 +63,7 @@ public:
     SessionHub(std::string pod, Limits limits) : pod_(std::move(pod)), limits_(limits) {}
 
     // Hello: a new session. Sends Welcome (seq 0) through the link.
-    Attachment open(std::string_view client_id, DeliveryMode mode, Link link);
+    Attachment open(std::string_view client_id, v1::DeliveryMode mode, Link link);
 
     // Resume: attaches the link to a detached (or still attached) session and replays every
     // retained frame after last_acked_seq. The error string is the reason for the refusal.
@@ -82,7 +80,7 @@ public:
     void ack(std::string_view session_id, std::uint64_t seq);
 
     // Delivers a backplane message to every local member of its group.
-    void deliver(const Fanout& fanout, Clock::time_point now = Clock::now());
+    void deliver(const v1::Fanout& fanout, Clock::time_point now = Clock::now());
 
     // Drops detached sessions whose retention period has passed.
     void reap(Clock::time_point now = Clock::now());
@@ -98,7 +96,7 @@ private:
     };
     struct Session {
         std::string id, token, client_id;
-        DeliveryMode mode = MUST_DELIVER;
+        v1::DeliveryMode mode = v1::MUST_DELIVER;
         Link link;
         bool attached = false;
         std::uint64_t generation = 0;
@@ -115,7 +113,7 @@ private:
         std::string reason;
     };
 
-    void push(Session& s, const Fanout& f, Clock::time_point now, std::vector<PendingClose>& closes);
+    void push(Session& s, const v1::Fanout& f, Clock::time_point now, std::vector<PendingClose>& closes);
     void detach_locked(Session& s, Clock::time_point now);
     void erase_locked(const std::string& id);
     static void run(std::vector<PendingClose>& closes);

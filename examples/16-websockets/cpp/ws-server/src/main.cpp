@@ -5,22 +5,32 @@
 #include <sw/redis++/redis++.h>
 #include <trantor/net/EventLoopThread.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <charconv>
 #include <chrono>
+#include <condition_variable>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
+#include <functional>
 #include <memory>
+#include <mutex>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 
 #include "session_hub.hpp"
 
 using namespace drogon;
 using cndp::ws::Clock;
 using cndp::ws::Link;
+namespace v1 = cndp::ws::v1;
 
 namespace {
 
@@ -35,6 +45,8 @@ struct Runtime {
     trantor::EventLoopThread publisher{"redis-publish"};  // redis++ publish blocks: keep it off the IO loops
     std::atomic<bool> subscribed{false};
 };
+// Non-owning. Drogon builds WsCtrl itself with a default constructor, so the controller and the
+// type registry cannot capture the Runtime; they reach it through this pointer instead.
 Runtime* g_rt = nullptr;
 
 std::size_t env_size(const char* name, std::size_t fallback) {
@@ -92,14 +104,14 @@ void reply(const WebSocketConnectionPtr& conn, const google::protobuf::Message& 
 }
 
 void reply_error(const WebSocketConnectionPtr& conn, std::string reason) {
-    cndp::ws::Error e;
+    v1::Error e;
     e.set_reason(std::move(reason));
     reply(conn, e);
 }
 
 // ---- type dispatch ----------------------------------------------------------------------
 
-using Handler = std::function<void(Conn&, const WebSocketConnectionPtr&, const cndp::ws::Envelope&)>;
+using Handler = std::function<void(Conn&, const WebSocketConnectionPtr&, const v1::Envelope&)>;
 
 struct Entry {
     bool needs_session;
@@ -114,7 +126,7 @@ std::string name_of() {
 // Wraps a handler that takes the decoded payload M; a payload that does not parse as M gets an Error.
 template <class M, class F>
 Handler typed(F fn) {
-    return [fn = std::move(fn)](Conn& c, const WebSocketConnectionPtr& conn, const cndp::ws::Envelope& env) {
+    return [fn = std::move(fn)](Conn& c, const WebSocketConnectionPtr& conn, const v1::Envelope& env) {
         M msg;
         if (!msg.ParseFromString(env.payload())) {
             reply_error(conn, "malformed " + name_of<M>());
@@ -129,7 +141,7 @@ void report(const WebSocketConnectionPtr& conn, const std::expected<void, std::s
 }
 
 const std::unordered_map<std::string, Entry>& registry() {
-    using namespace cndp::ws;
+    using namespace cndp::ws::v1;
     static const std::unordered_map<std::string, Entry> table = [] {
         std::unordered_map<std::string, Entry> t;
         t[name_of<Hello>()] = {false, typed<Hello>([](Conn& c, const WebSocketConnectionPtr& conn, const Hello& m) {
@@ -178,11 +190,11 @@ public:
         auto ctx = std::make_shared<Conn>();
         ctx->client_id = req->getHeader("X-Client-Id");
         ctx->loop = trantor::EventLoop::getEventLoopOfCurrentThread();
-        conn->setContext(ctx);
         if (!valid_client_id(ctx->client_id)) {
             conn->shutdown(CloseCode::kViolation, "client id must be 1 to 64 of [A-Za-z0-9._-]");
             return;
         }
+        conn->setContext(ctx);  // only a valid id gets a context, so a racing Hello is ignored
         conn->setPingMessage("", std::chrono::seconds(10));
         LOG_INFO << "client connected id=" << ctx->client_id << " pod=" << g_rt->hub.pod();
     }
@@ -197,7 +209,7 @@ public:
         auto ctx = conn->getContext<Conn>();
         if (!ctx) return;
 
-        cndp::ws::Envelope env;
+        v1::Envelope env;
         if (!env.ParseFromString(message)) {
             reply_error(conn, "frame is not an Envelope");
             return;
@@ -247,7 +259,7 @@ void subscriber_loop(const std::stop_token& stop) {
                 if (type == sw::redis::Subscriber::MsgType::SUBSCRIBE) g_rt->subscribed = true;
             });
             sub.on_message([](std::string, std::string msg) {
-                cndp::ws::Fanout fanout;
+                v1::Fanout fanout;
                 if (fanout.ParseFromString(msg)) g_rt->hub.deliver(fanout);
             });
             sub.subscribe(std::string(kFanoutChannel));
@@ -261,7 +273,11 @@ void subscriber_loop(const std::stop_token& stop) {
         } catch (const std::exception& e) {
             g_rt->subscribed = false;
             LOG_ERROR << "redis subscriber: " << e.what();
-            std::this_thread::sleep_for(std::chrono::seconds(1));
+            // Back off for a second, but wake at once when stop is requested.
+            std::mutex m;
+            std::condition_variable_any cv;
+            std::unique_lock lock(m);
+            cv.wait_for(lock, stop, std::chrono::seconds(1), [] { return false; });
         }
     }
 }
@@ -288,13 +304,13 @@ Task<HttpResponsePtr> send_handler(HttpRequestPtr req) {
     if (message.size() > kMaxMessageBytes) co_return json_error(k413RequestEntityTooLarge, "message is over 4096 bytes");
 
     const std::string dest = target.empty() ? group : "client:" + target;
-    cndp::ws::Notice notice;
+    v1::Notice notice;
     notice.set_group(dest);
     notice.set_text(message);
     notice.set_origin_pod(g_rt->hub.pod());
-    cndp::ws::Fanout fanout;
+    v1::Fanout fanout;
     fanout.set_group(dest);
-    fanout.set_type(cndp::ws::Notice::descriptor()->name());
+    fanout.set_type(v1::Notice::descriptor()->name());
     fanout.set_payload(notice.SerializeAsString());
     fanout.set_origin_pod(g_rt->hub.pod());
     const std::string wire = fanout.SerializeAsString();
@@ -323,7 +339,7 @@ HttpResponsePtr info_response() {
         Json::Value j;
         j["id"] = s.session_id;
         j["client"] = s.client_id;
-        j["mode"] = s.mode == cndp::ws::LIVE_FEED ? "live_feed" : "must_deliver";
+        j["mode"] = s.mode == v1::LIVE_FEED ? "live_feed" : "must_deliver";
         j["attached"] = s.attached;
         Json::Value groups(Json::arrayValue);
         for (const auto& g : s.groups) groups.append(g);

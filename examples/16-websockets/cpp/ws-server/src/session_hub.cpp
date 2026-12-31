@@ -6,6 +6,8 @@
 
 namespace cndp::ws {
 
+using namespace v1;  // the generated wire types live in package cndp.ws.v1
+
 namespace {
 
 constexpr std::size_t kMaxGroupLength = 128;

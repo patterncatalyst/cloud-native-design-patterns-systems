@@ -21,6 +21,7 @@ void check(bool ok, const char* what, int line) {
 #define CHECK(c) check((c), #c, __LINE__)
 
 using namespace cndp::ws;
+using namespace cndp::ws::v1;
 using std::chrono::seconds;
 
 // A connection that records what the hub sends and how it is closed.
