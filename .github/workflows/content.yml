@@ -25,6 +25,8 @@ jobs:
 
       # Front matter, raw-guard balance, unguarded `{{`, codetab block counts,
       # figure files, positional language. See scripts/validate_site.py.
+      - name: Test the CI project selection
+        run: python -I scripts/test_ci_changed_projects.py
       - name: Self-test the removed-stack and fence-language rules
         run: python scripts/validate_site.py --self-test
       - name: Validate site content

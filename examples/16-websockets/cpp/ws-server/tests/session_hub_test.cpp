@@ -1,5 +1,6 @@
 // Unit tests for the session hub: handshake, group fan-out, the acknowledgement window, replay,
 // resume and the retention period. Run by ctest in the image build.
+// A plain CHECK macro and main() keep a test framework out of this example's conan.lock.
 
 #include <chrono>
 #include <cstdint>

@@ -84,7 +84,8 @@ closes the session again unless the client acks the replay promptly. A client wa
 before it sends other frames: `Welcome` and the replay are queued on the event loop while replies
 are written directly, so a pipelined `Ping` can be answered first.
 
-Client ids and `/send` are not authenticated and there is no per-pod session cap; production
+Resume checks the session id and token only, not that the `/ws/<client_id>` path matches the
+session's client id; the token is the credential. Client ids and `/send` are not authenticated and there is no per-pod session cap; production
 authenticates on connect, as the Appendix C checklist says.
 
 ## Run it
