@@ -95,9 +95,10 @@ jobs:
   # under the exact key until the next conan.lock change.
   # Bump the `conan2-ubi10.2-gcc15-conan2.33.0` part of CONAN_KEY below when the
   # Containerfile base image, GCC or Conan version changes.
-  # The build context is the service directory, or its parent cpp/ directory
-  # for the multi-service examples; scripts/ci_changed_projects.py cpp-context
-  # decides, mirroring each example's compose.yaml.
+  # The build context is the service directory, its parent cpp/ directory for the
+  # multi-service examples, or the example root when the Containerfile copies from
+  # cpp/<service>/ (a shared proto/ outside cpp/); scripts/ci_changed_projects.py
+  # cpp-context decides, mirroring each example's compose.yaml.
   cpp:
     name: C++ — ${{ matrix.dir }}
     needs: changes
