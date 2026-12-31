@@ -1748,7 +1748,7 @@ void reply(const WebSocketConnectionPtr& conn, const google::protobuf::Message& 
 }
 ```
 
-Protobuf frames are smaller and faster than JSON; the versioned envelope, the type name and the seq number carry evolution, dispatch and resume.
+The versioned envelope makes frames small and evolvable; type drives dispatch and seq drives resume.
 
 p. 99
 
@@ -1760,7 +1760,7 @@ Heartbeats detect dead links; the client reconnects with backoff and resumes fro
 
 p. 100
 
-> WebSocket connections die — TCP RST, NAT timeout, pod restart, network glitch. The client side must reconnect; the question is what state survives across the gap. Heartbeats (ping/pong) detect dead links well before TCP-level timeouts. The seq number from the envelope is what enables resume — the client sends 'last seq I saw' on reconnect; the server replays from there. C++ server-side: bound the unacknowledged frames per connection with an acknowledgement window (16 frames in the example). A client that lets the window fill is handled by its delivery mode: a must-deliver client is closed with 1008 and its frames are retained for resume, a live-feed client skips frames until it acknowledges again. Resume works by token: the client reconnects with its resume token and last acknowledged seq, and the server replays what it retained (10 s, 256 frames, held in pod memory, so the client returns to the same pod). Give each connection its own PMR arena (the per-request arena of cpp-statelessness Doc 03, applied to a connection's lifetime) so its allocations are released on disconnect. Backoff with jitter is the client's job: exponential backoff capped at 30s, plus 0-1s random jitter to avoid thundering herd on server recovery.
+> WebSocket connections die from a TCP RST, a NAT timeout, a pod restart or a network glitch. The client side must reconnect; the question is what state survives across the gap. Heartbeats (ping/pong) detect dead links well before TCP-level timeouts. The seq number from the envelope is what enables resume: the client sends 'last seq I saw' on reconnect; the server replays from there. C++ server-side: bound the unacknowledged frames per connection with an acknowledgement window (16 frames in the example). A client that lets the window fill is handled by its delivery mode: a must-deliver client is closed with 1008 and its frames are retained for resume, a live-feed client skips frames until it acknowledges again. Resume works by token: the client reconnects with its resume token and last acknowledged seq, and the server replays what it retained (10 s, 256 frames, held in pod memory, so the client returns to the same pod). Give each connection its own PMR arena (the per-request arena of cpp-statelessness Doc 03, applied to a connection's lifetime) so its allocations are released on disconnect. Backoff with jitter is the client's job: exponential backoff capped at 30s, plus 0-1s random jitter to avoid thundering herd on server recovery.
 
 ## [119] APPENDIX C · WEBSOCKETS · A cloud-native WebSocket checklist (sldId 374)
 
