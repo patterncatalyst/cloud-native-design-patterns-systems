@@ -82,9 +82,7 @@ Read-through moves the database call from the application into the cache layer: 
 `cache.get()` and gets the value back, not knowing or caring whether the cache had it or had to
 fetch it. The semantics are identical to cache-aside; the win is cleaner code with a single read
 interface and no if/else in every caller. The cost is less control over what triggers a DB hit,
-and you need a cache library that supports loaders. The platform frameworks supply this
-declaratively (Spring's `@Cacheable`, Quarkus's `@CacheResult` and `Cache.get`, .NET HybridCache's
-`GetOrCreateAsync`); with the raw Redis clients you wrap it yourself.
+and you need a cache layer that takes a loader. In C++ that layer is a small class template over redis++: the caller passes a loader, and `get()` runs it on a miss and stores the result with a TTL.
 
 {% include excalidraw.html
    file="24-read-through"
@@ -132,8 +130,8 @@ path: write the database, then write the cache, before the response returns. A r
 after a write sees the new value, and the cache is never stale for the writer. The costs are that
 write latency is the sum of both stores, and there is no two-phase commit, so the discipline is to
 write the DB first (the source of truth), write the cache second with a `SET` rather than an
-invalidate, and pair it with a short TTL so any window of inconsistency self-heals. The platform
-frameworks express it as `@CachePut` (Spring) or a direct `SetAsync` (FusionCache).
+invalidate, and pair it with a short TTL so any window of inconsistency self-heals. In code it is two calls
+in order: the database write, then a redis++ `set` with the TTL.
 
 {% include excalidraw.html
    file="24-write-through"

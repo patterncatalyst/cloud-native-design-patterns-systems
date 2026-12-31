@@ -1,0 +1,332 @@
+{
+ "ops": [
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "Like its siblings (Python/FastAPI, Java/Quarkus, Spring Boot, .NET 10, Go), it carries the same five-service running example end to end",
+   "repl": "It carries the five-service running example end to end",
+   "expect": 1,
+   "sldIds": [
+    256
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "Same ordering as the Python/Quarkus/Spring/.NET decks. ",
+   "repl": "",
+   "expect": 1,
+   "sldIds": [
+    258
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "slide",
+   "find": " the way FastAPI does",
+   "repl": "",
+   "expect": 1,
+   "sldIds": [
+    265
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "doesn't have the FastAPI-style 'free' generation:",
+   "repl": "has no generation from handler code:",
+   "expect": 1,
+   "sldIds": [
+    265
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "Compute lives in Flink (Java/Scala) — the Stream Processing section frames this as 'stream processing as a pipeline'. Movement is operational tooling, not application code. None of these have native C++ alternatives we'd recommend over the JVM-based incumbents.",
+   "repl": "Compute lives in Flink, run as its own platform service; the Stream Processing section frames this as 'stream processing as a pipeline'. Movement is operational tooling, not application code. C++ services reach all three over their wire protocols.",
+   "expect": 1,
+   "sldIds": [
+    294
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "Flink (JVM).",
+   "repl": "Flink.",
+   "expect": 1,
+   "sldIds": [
+    297
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "For Python or JVM services the scale-to-zero math is harder because the first-request latency dominates. Worth checking your specific Drogon image's",
+   "repl": "Check your Drogon image's",
+   "expect": 1,
+   "sldIds": [
+    300
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "written in Go, Java, or TypeScript. The workflow code itself lives in that polyglot worker;",
+   "repl": "built on one of Temporal's SDKs. The workflow code itself lives in that worker;",
+   "expect": 1,
+   "sldIds": [
+    302
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "(since C++ doesn't auto-generate it the way FastAPI does)",
+   "repl": "(Drogon generates no OpenAPI from handlers)",
+   "expect": 1,
+   "sldIds": [
+    313
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "Most teams turn on profiling in C++ services much earlier than they would in JVM or Python because the data is so much more directly actionable.",
+   "repl": "Turn profiling on early in C++ services: with symbols, each sample maps straight to a source line.",
+   "expect": 1,
+   "sldIds": [
+    316
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "slide",
+   "find": "Native auto-injection support for C++ is more limited than for JVM or Python;",
+   "repl": "The Operator has no C++ agent to inject;",
+   "expect": 1,
+   "sldIds": [
+    318
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "slide",
+   "find": "Less framework auto-coverage than Python; more deterministic.",
+   "repl": "Every span is one you wrote, so the trace is deterministic.",
+   "expect": 1,
+   "sldIds": [
+    318
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "slide",
+   "find": "Auto in C++ covers fewer frameworks than in Python/JVM,",
+   "repl": "Auto-instrumentation in C++ covers few libraries,",
+   "expect": 1,
+   "sldIds": [
+    318
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "Python and JVM have far more ready-made auto-instrumentation libraries; for C++,",
+   "repl": "For C++,",
+   "expect": 1,
+   "sldIds": [
+    318
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "is JVM/Python/Node-first; C++ services typically link",
+   "repl": "has no C++ agent; C++ services link",
+   "expect": 1,
+   "sldIds": [
+    318
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "the Container and Code layers carry slightly different idioms than managed runtimes: minimal base images get even smaller (no JVM, no Python interpreter — a statically-linked C++ binary in distroless or scratch is realistic),",
+   "repl": "the Container layer gets a small image (a statically linked C++ binary needs no interpreter or language runtime, so distroless or scratch is realistic),",
+   "expect": 1,
+   "sldIds": [
+    327
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "your C++ binary, your Java binary, your Python binary all get",
+   "repl": "every workload gets",
+   "expect": 1,
+   "sldIds": [
+    330
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "the temptation profile is slightly different from Python or JVM. C++ developers reach for in-process shared state readily because it's cheap;",
+   "repl": "in-process shared state is cheap, so developers reach for it readily;",
+   "expect": 1,
+   "sldIds": [
+    346
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "The universal ones come straight from the Python deck; the C++-specific one matters because C++ makes shared memory tempting in a way Python or JVM don't.",
+   "repl": "The C++-specific one matters because C++ makes shared memory cheap and tempting.",
+   "expect": 1,
+   "sldIds": [
+    347
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "Two C++-specific entries swapped in: libpq (replaces Python's asyncpg) and nlohmann::json (replaces Pydantic for the JSON-handling concern; serialisation and validation are separate concerns in C++ — nlohmann::json does the deserialisation, validation rides on top via something like JSON Schema or hand-rolled checks).",
+   "repl": "Two C++-specific entries: libpq, the PostgreSQL client library, and nlohmann::json. Serialisation and validation are separate concerns in C++: nlohmann::json does the deserialisation, and validation rides on top through JSON Schema or hand-rolled checks.",
+   "expect": 1,
+   "sldIds": [
+    351
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": " & runtime row replacing the Python deck's WSGI/ASGI/GIL/venv row.",
+   "repl": " and runtime row.",
+   "expect": 1,
+   "sldIds": [
+    352
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "JSON parse cost in C++ with nlohmann::json is competitive with Java/.NET but slower than protobuf by 5-10x for the same payload.",
+   "repl": "JSON parsing with nlohmann::json runs 5-10x slower than protobuf for the same payload.",
+   "expect": 1,
+   "sldIds": [
+    356
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": " (vs Python's few thousand)",
+   "repl": "",
+   "expect": 1,
+   "sldIds": [
+    369
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "written in Go/Java/TS (since C++ has no first-class Temporal SDK)",
+   "repl": "built on a Temporal SDK (Temporal ships no C++ SDK)",
+   "expect": 1,
+   "sldIds": [
+    376
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "is more verbose than Python but mechanically identical.",
+   "repl": "is verbose but mechanical.",
+   "expect": 1,
+   "sldIds": [
+    387
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "slide",
+   "find": "Spring Cloud Gateway:",
+   "repl": "Apache APISIX:",
+   "expect": 1,
+   "sldIds": [
+    429
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "slide",
+   "find": "the rules-engine ecosystem is thinner in C++ than in JVM/Python.",
+   "repl": "few rule engines target C++.",
+   "expect": 1,
+   "sldIds": [
+    441
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "The Python deck uses durable-rules; for C++ services we recommend",
+   "repl": "For C++ services we recommend",
+   "expect": 1,
+   "sldIds": [
+    441
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "Compared to Python's dynamic version, the C++ version forces you to declare the type but rewards you",
+   "repl": "The C++ version makes you declare the type and rewards you",
+   "expect": 1,
+   "sldIds": [
+    470
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": " for the JVM and .NET images",
+   "repl": "",
+   "expect": 1,
+   "sldIds": [
+    532
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "is verbose compared to Strawberry or Apollo.",
+   "repl": "is verbose.",
+   "expect": 1,
+   "sldIds": [
+    279
+   ]
+  },
+  {
+   "op": "replace_picture",
+   "sldId": 294,
+   "shape": "Google Shape;440;p41",
+   "png": "lgtm-presentation/edits/png/05-tools-landscape-cpp.png"
+  },
+  {
+   "op": "replace_picture",
+   "sldId": 339,
+   "shape": "Google Shape;933;p86",
+   "png": "lgtm-presentation/edits/png/12-bulkhead-cpp.png"
+  },
+  {
+   "op": "replace_picture",
+   "sldId": 458,
+   "shape": "Google Shape;2239;p205",
+   "png": "lgtm-presentation/edits/png/24-proxy-step-zero-cpp.png"
+  }
+ ]
+}

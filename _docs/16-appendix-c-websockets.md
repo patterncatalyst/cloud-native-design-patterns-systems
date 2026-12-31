@@ -210,70 +210,22 @@ HPA reason about a pod, and binary framing is what keeps the backplane cheap.
 ## Backpressure in practice
 
 The performance table lists bounded send buffers as a lever; here is what that looks
-like. The idea is simple: each connection gets a fixed-size outbound queue. When the
-queue is full (because the client is reading slower than you are writing), you either
-**drop the message** (acceptable for live-updating dashboards where the next update
-replaces the stale one) or **disconnect the client** (preferable when every message
-must be delivered and the client is stuck):
+like with Drogon. `WebSocketConnection::send` never blocks: it queues whatever the socket does not take
+at once in the connection's output buffer, and that buffer has no limit. A client that reads slower
+than the server writes therefore grows the buffer until the pod runs out of memory, and
+the server cannot see the problem from `send` alone.
 
-```csharp
-// bounded send buffer — drop or disconnect when the client can't keep up
-private readonly Channel<byte[]> _outbox = Channel.CreateBounded<byte[]>(
-    new BoundedChannelOptions(128) { FullMode = BoundedChannelFullMode.DropOldest });
+The bound has to be counted by the application. Keep a window of frames each connection
+has not yet acknowledged: the client acks a sequence number, and every frame up to that
+number leaves the window. When the window is full, the policy depends on the feed. A
+**must-deliver** client is closed with close code 1008 (policy violation), because it is
+stuck and a reconnect with resume replays what it missed. A **live feed** such as a
+dashboard skips the new update, because the next update replaces the stale one anyway.
 
-async Task WriterLoop(WebSocket ws, CancellationToken ct)
-{
-    await foreach (var msg in _outbox.Reader.ReadAllAsync(ct))
-        await ws.SendAsync(msg, WebSocketMessageType.Binary, true, ct);
-}
-```
-
-```go
-// bounded send buffer — disconnect when the client can't keep up
-outbox := make(chan []byte, 128) // bounded: 128 pending messages max
-
-go func() {
-	for msg := range outbox {
-		if err := c.Write(ctx, websocket.MessageBinary, msg); err != nil {
-			return // client too slow — disconnect
-		}
-	}
-}()
-```
-
-The same pattern applies in any language: a bounded queue per connection, drained
-by a dedicated writer thread or task. Without it, a single slow client grows an
-unbounded buffer until the pod OOMs.
-
-## SignalR and managed backplanes
-
-Everything in this appendix uses raw WebSockets: direct `ws.SendAsync` or
-`c.Write`, manual heartbeats, hand-built backplanes, explicit sequence tracking.
-The appendix stays on raw sockets because they are cross-language, and the patterns (backplane,
-resume, binary framing) are universal.
-
-**SignalR** is ASP.NET Core's real-time abstraction that sits *on top of* WebSockets
-(with automatic fallback to Server-Sent Events or long polling when WebSockets aren't
-available). It provides:
-
-- **Hub abstraction**: strongly typed methods instead of raw message parsing; the
-  server calls `Clients.All.OrderPlaced(order)` and the client receives a typed
-  callback.
-- **Automatic reconnection**: built-in reconnect with configurable backoff, no
-  client-side resume logic needed.
-- **Connection groups**: server-side `Groups.AddToGroupAsync("tenant-A", connectionId)`
-  replaces the per-pod registry + backplane fan-out with a single API call.
-- **Backplane**: `AddStackExchangeRedis()` wires up a Redis backplane for
-  scale-out.
-
-**When SignalR is the right choice**: .NET-only teams where every producer and consumer
-is C#; projects that need automatic fallback transports; teams that want connection
-management and scale-out handled by the framework rather than hand-built. SignalR's
-Redis backplane solves the same problem as the manual Redis pub/sub approach in this
-appendix, but with less code and built-in group semantics.
-
-**When raw WebSockets are the right choice**: polyglot systems, binary protobuf framing (SignalR uses its own MessagePack or JSON protocol),
-or when you need control over the exact wire format for interop with non-.NET clients.
+The example's per-connection buffer today keeps the last 100 frames it sent, numbered by
+`seq`, as the start of a resume window. It does not replay them yet (the state is
+dropped on disconnect) and it does not track acknowledgements, so it does not bound the
+output buffer. The acknowledgement window builds on it.
 
 ## A cloud-native WebSocket checklist
 

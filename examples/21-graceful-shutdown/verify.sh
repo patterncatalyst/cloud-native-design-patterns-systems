@@ -108,9 +108,9 @@ check "container exited after one SIGTERM (no second signal)" \
     "ctr_inspect -f '{{.State.Running}}' cndp-order-service" \
     '^false$'
 
-check "exit code is 0 (143 on the JVM)" \
+check "exit code is 0" \
     "ctr_inspect -f '{{.State.ExitCode}}' cndp-order-service" \
-    '^\(0\|143\)$'
+    '^0$'
 
 check_status "drain finished within the 30s grace period (${elapsed}s)" \
     "[ $elapsed -lt $GRACE ] && echo ok" \
@@ -152,9 +152,9 @@ t0=$(date +%s)
 ctr_stop -t "$GRACE" cndp-order-service >/dev/null 2>&1 || true
 elapsed=$(( $(date +%s) - t0 ))
 
-check "docker stop: exit code is 0 (143 on the JVM, not 137 from SIGKILL)" \
+check "docker stop: exit code is 0 (137 would mean SIGKILL)" \
     "ctr_inspect -f '{{.State.ExitCode}}' cndp-order-service" \
-    '^\(0\|143\)$'
+    '^0$'
 
 check_status "docker stop: drained before the ${GRACE}s timeout (${elapsed}s)" \
     "[ $elapsed -lt $GRACE ] && echo ok" \

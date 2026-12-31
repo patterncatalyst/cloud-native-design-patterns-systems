@@ -169,7 +169,7 @@ open-source tools by the job they do rather than by reputation.
 
 {% include excalidraw.html
    file="05-tools-landscape"
-   alt="Three categories. Substrate (the durable log): Kafka and Pulsar. Compute (transform and aggregate): Flink, with alternatives Kafka Streams and Spark Structured Streaming. Movement (data in and out): NiFi and Debezium. Arrows show substrate feeding compute feeding movement; a typical pipeline runs source DB to Debezium/NiFi to Kafka/Pulsar to Flink to sink."
+   alt="Three categories. Substrate (the durable log): Kafka and Pulsar. Compute (transform and aggregate): Flink, with alternatives an in-process librdkafka loop and Spark Structured Streaming. Movement (data in and out): NiFi and Debezium. Arrows show substrate feeding compute feeding movement; a typical pipeline runs source DB to Debezium/NiFi to Kafka/Pulsar to Flink to sink."
    caption="Figure 5.4: Three jobs: substrate (the durable log), compute (transform & aggregate), and movement (data in & out)" %}
 
 Three categories cover almost everything. **Substrate** is the durable log itself:
@@ -177,8 +177,8 @@ Three categories cover almost everything. **Substrate** is the durable log itsel
 **Pulsar** (pub/sub plus queue plus log, with tiered storage and a Kafka-protocol
 shim). **Compute** transforms and aggregates the streams: **Flink** is the heavyweight
 stateful engine with windowed aggregations and exactly-once checkpointing, sitting on
-top of Kafka or Pulsar; lighter alternatives are Kafka Streams (JVM-only) and Spark
-Structured Streaming. **Movement** gets data in and out: **NiFi** for visual ETL with
+top of Kafka or Pulsar; lighter alternatives are an in-process consumer loop on
+librdkafka (the kind **06 · Stream Processing** builds) and Spark Structured Streaming. **Movement** gets data in and out: **NiFi** for visual ETL with
 hundreds of connectors and back-pressure, and **Debezium** for CDC, tailing the
 database commit log (the same mechanism the Data chapter builds the outbox on). A
 typical pipeline threads all three: source DB → Debezium or NiFi → Kafka or Pulsar →
@@ -378,7 +378,7 @@ client at all**.
 
 {% include excalidraw.html
    file="05-sidecar"
-   alt="Two pods, service A in Go and service B in Python. In each, a business-logic component with no broker client talks over local gRPC to a sidecar that handles broker I/O. Both sidecars connect to a single Kafka cluster (topics, offsets, schema) to consume and produce. A note: the sidecar owns serde, schema, offsets, retries, and tracing, so business logic stays pure and polyglot."
+   alt="Two pods, order-service and payment-service. In each, a business-logic component with no broker client talks over local gRPC to a sidecar that handles broker I/O. Both sidecars connect to a single Kafka cluster (topics, offsets, schema) to consume and produce. A note: the sidecar owns serde, schema, offsets, retries, and tracing, so business logic stays pure and polyglot."
    caption="Figure 5.10: The sidecar pattern: a companion process owns broker I/O so the service stays pure and language-agnostic" %}
 
 Three things fall out of that split. **Polyglot**: the business service can be in any
@@ -485,13 +485,14 @@ duality doing real work.
    alt="An order.placed topic feeds a stateful instance whose process step reads and writes a local state store called customer-totals. Every write is mirrored to a compacted, durable changelog topic. When a rebalance creates a new instance, it restores the store by replaying the changelog. A note: every write also goes to the changelog, so on failure or rebalance you replay it to rebuild the store and state is never lost."
    caption="Figure 5.13: A stateful instance keeps a local state store and mirrors every write to a compacted changelog it can replay to recover" %}
 
-Maintaining a per-customer running total needs an embedded store plus a changelog,
-machinery that the JVM stream-processing frameworks provide and that C++ assembles by hand:
+Maintaining a per-customer running total needs an embedded store plus a changelog.
+The C++ service builds both from parts it already has, an in-process map and the
+librdkafka producer:
 
 {% include codetabs.html langs="C++" %}
 
 ```cpp
-// no Kafka Streams in C++: keep a local store, mirror each write to a compacted topic
+// local state store; each write is mirrored to a compacted changelog topic
 double total = store.get(o.customer);            // local state store
 store.put(o.customer, total + o.total);          // update local state
 auto changelog = serialize(total + o.total);
@@ -500,10 +501,9 @@ producer->produce("customer-totals", RdKafka::Topic::PARTITION_UA, RdKafka::Prod
                   o.customer.data(), o.customer.size(), 0, nullptr);  // changelog: replay to rebuild
 ```
 
-Kafka Streams (Spring, Quarkus), its .NET port Streamiz, Python's faust-streaming
-and Go's **goka** give you the state store and its changelog as first-class `KTable` / `Table`
-abstractions. In C++, with no such framework, you keep the store and mirror writes to
-a compacted topic by hand: more code, the identical pattern.
+Kafka Streams exposes this store-plus-changelog pair as its `KTable`. The C++
+service keeps the store and mirrors each write to a compacted topic itself, which is
+more code for the identical pattern.
 
 ## State that doesn't depend on event order
 

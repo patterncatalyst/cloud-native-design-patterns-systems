@@ -245,8 +245,8 @@ BulkheadPermit permit{bulkhead};   // released when the handler finishes, howeve
 ```
 
 The handler refuses at once with 429 when a tenant's pool is full, rather than queueing, so a storm fails
-fast for that tenant instead of piling up waiting requests. JVM services take the bulkhead from a
-resilience library (Resilience4j, SmallRye Fault Tolerance) and .NET from System.Threading.RateLimiting. At the mesh, Istio's per-destination
+fast for that tenant instead of piling up waiting requests. The bulkhead is service code: a counter per
+tenant and an RAII permit whose destructor gives the slot back on every exit path, including an exception or an early `co_return`. At the mesh, Istio's per-destination
 connection-pool limits do the same job for every service at once.
 
 ## Claim-check: send a reference, not the payload

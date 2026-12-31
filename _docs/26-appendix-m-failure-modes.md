@@ -160,7 +160,7 @@ edge before it enters the system.
 **No pattern in the toolkit is sufficient alone**: several interact, and production
 resilience is their composition. Retry without a circuit breaker amplifies; a circuit breaker without a fallback
 just fails faster; a bulkhead without a timeout still lets threads block within its pool. The
-patterns here each get a diagram and per-language code; the platform-level pieces (Istio,
+patterns here each get a diagram and C++ code; the platform-level pieces (Istio,
 shutdown, observability) sit underneath the application-level ones.
 
 ## Timeouts and deadline propagation
@@ -298,7 +298,7 @@ public:
 ## Bulkhead
 
 A bulkhead bounds concurrency so one saturated dependency cannot consume all of a service's
-threads or connections. It got its full per-language treatment in the Security chapter, so the
+threads or connections. It got its full treatment, with C++ code, in the Security chapter, so the
 point to re-state here is the interaction: **a bulkhead bounds how many, a timeout bounds how
 long**: concurrency-limiting alone does not help if the bounded calls block forever, so the two
 must be combined. The mesh provides bulkheading at the connection-pool level, covered next in this appendix.

@@ -1,0 +1,34 @@
+{
+ "ops": [
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "perf and eBPF-based profilers map straight onto C++ code — flame graphs against DWARF symbols show the actual function names of the running binary.",
+   "repl": "perf and eBPF-based profilers map straight onto C++ code: flame graphs against DWARF symbols show the actual function names of the running binary.",
+   "expect": 1,
+   "sldIds": [
+    325
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "catch memory-safety bugs, and the C++ ecosystem has mature tooling for them.",
+   "repl": "catch memory-safety bugs early.",
+   "expect": 1,
+   "sldIds": [
+    328
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "(RAII, std::stop_token, deterministic destruction) for deterministic cleanup, and you apply them consistently.",
+   "repl": "(RAII, std::stop_token, scoped destruction) that give deterministic cleanup when you apply them consistently.",
+   "expect": 1,
+   "sldIds": [
+    415
+   ]
+  }
+ ]
+}

@@ -33,7 +33,7 @@ Site title suggestion: *Designing Cloud-Native APIs in C++ and Rust*.
 | Example dirs | 21 (`01`-`30`); 18 have all six languages | 09, 28 have no language dirs; `30-blazor-signalr` is .NET-only |
 | C++ example services | 23 Drogon services across 18 examples | move to Part B |
 | Chapters / appendices | 33 pages in `_docs/` | 31 mention .NET; 3 are .NET-only (23 toolkit, 29 .NET on Linux, 30 Blazor/SignalR) |
-| Code tabs | 59 groups over 26 pages, via `_includes/codetabs.html` | Part A drops the C++ tab, Part B keeps C++ and adds Rust |
+| Code tabs | 58 groups over 25 pages (R1b restores a 59th), via `_includes/codetabs.html` | Part A drops the C++ tab, Part B keeps C++ and adds Rust |
 | Decks | 6 language decks + 2 policy decks | Part A drops `Designing-Cloud-Native-APIs-Cpp.pptx`; Part B keeps C++, adds Rust, keeps the 2 policy decks |
 | CI | `examples.yml` jobs `jvm`, `dotnet`, `go`, `python`, `cpp`, `compose`, `scripts`, `k8s` | each repo drops the other side's jobs |
 | Pages that mention GC/JVM/virtual threads | 03, 05, 06, 12, 19, 21, 24, glossary, 31 (and the .NET-only 23, 29) | Part B rewrites those passages around ownership and explicit lifetimes |

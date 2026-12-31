@@ -8,7 +8,7 @@ From principles to a running system on Kubernetes — communication, composition
 
 PatternCatalyst
 
-> Title slide. Same Red Hat brand frame as the other decks in the series. Talk track: this is the C++ entry in the Designing Cloud-Native APIs series. Like its siblings (Python/FastAPI, Java/Quarkus, Spring Boot, .NET 10, Go), it carries the same five-service running example end to end, and every line of code is idiomatic C++23.
+> Title slide. Same Red Hat brand frame as the other decks in the series. Talk track: this is the C++ entry in the Designing Cloud-Native APIs series. It carries the five-service running example end to end, and every line of code is idiomatic C++23.
 >
 > Toolchain: GCC 15 (gcc-toolset-15 on the ubi10/ubi:10.2 builder image), CMake 4.4.4 and Ninja 1.13.2 from the upstream release binaries, Conan 2.33.0 with a lockfile per project; libstdc++ is linked statically into a ubi10/ubi-minimal runtime image. Libraries: Drogon for REST and WebSocket, grpc++, librdkafka's C++ API (rdkafka++) for Kafka, libpq directly for Postgres, sw/redis++, cppgraphqlgen, OpenTelemetry C++ with spdlog. The examples run on Docker Engine with docker compose; Example 05 also runs on Kubernetes (Appendix R).
 
@@ -55,7 +55,7 @@ p. 1
 
 p. 2
 
-> Overview. Same ordering as the Python/Quarkus/Spring/.NET decks. Note one C++-specific framing already visible here: Temporal as an external service rather than an in-process SDK — there is no first-class C++ Temporal SDK, so we'll integrate via gRPC activity workers. We'll call this out explicitly when we get to Workflows.
+> Overview. Note one C++-specific framing already visible here: Temporal as an external service rather than an in-process SDK — there is no first-class C++ Temporal SDK, so we'll integrate via gRPC activity workers. We'll call this out explicitly when we get to Workflows.
 
 ## [004] SETTING UP · Why patterns matter more in the age of AI (sldId 259)
 
@@ -128,13 +128,13 @@ p. 7
 - Contract-first tooling in C++ is uneven across the four protocols: decide which one carries codegen and which one stays at the documentation/registry layer.
 - gRPC — strongest path: protoc + grpc_cpp_plugin generates full C++ server + client stubs from .proto. The cleanest codegen of the four.
 - GraphQL — strong: cppgraphqlgen generates server stubs and types from .graphql SDL. Apollo Federation over C++ REST/gRPC backends is the simpler alternative we'll revisit in §3.
-- OpenAPI — workable: write the YAML first, scaffold C++ stubs with OpenAPI Generator (stable C++ server generators: cpp-pistache-server, cpp-httplib-server; none targets Drogon). Drogon does not auto-generate OpenAPI from handlers the way FastAPI does — the YAML is hand-maintained or template-generated, then versioned in Apicurio.
+- OpenAPI — workable: write the YAML first, scaffold C++ stubs with OpenAPI Generator (stable C++ server generators: cpp-pistache-server, cpp-httplib-server; none targets Drogon). Drogon does not auto-generate OpenAPI from handlers — the YAML is hand-maintained or template-generated, then versioned in Apicurio.
 - AsyncAPI — documentation only: no maintained C++ generator. Register topic schemas in Apicurio; the actual codegen comes from the payload format (Protobuf via protoc, Avro via Avro-C++).
 - Contract-first is non-negotiable under AI tooling — even where C++ codegen isn't strong, the YAML/SDL/proto is what defines 'done' for a model to produce against.
 
 p. 8
 
-> Design-first in C++, protocol by protocol. The four protocols differ sharply in how much code the contract generates. gRPC and GraphQL have first-class C++ generators: point protoc or cppgraphqlgen at the contract and you get stubs. OpenAPI is workable but doesn't have the FastAPI-style 'free' generation: the contract lives separately from the Drogon handlers and the YAML is either hand-written, scaffolded by openapi-generator-cli, or documented after the fact. AsyncAPI is the weakest — there's no actively-maintained C++ template in the AsyncAPI generator project, so it serves as registry-level documentation and the actual schema work happens via the payload format (Protobuf, Avro). None of this lets you off the hook on contract-first — the discipline is what makes AI tooling tractable, even when the codegen pipeline is partial.
+> Design-first in C++, protocol by protocol. The four protocols differ sharply in how much code the contract generates. gRPC and GraphQL have first-class C++ generators: point protoc or cppgraphqlgen at the contract and you get stubs. OpenAPI is workable but has no generation from handler code: the contract lives separately from the Drogon handlers and the YAML is either hand-written, scaffolded by openapi-generator-cli, or documented after the fact. AsyncAPI is the weakest — there's no actively-maintained C++ template in the AsyncAPI generator project, so it serves as registry-level documentation and the actual schema work happens via the payload format (Protobuf, Avro). None of this lets you off the hook on contract-first — the discipline is what makes AI tooling tractable, even when the codegen pipeline is partial.
 
 ## [011] CLOUD-NATIVE PRINCIPLES · The twelve-factor app, revisited (sldId 266)
 
@@ -390,7 +390,7 @@ The gateway owns aggregation; each field resolves against the owning service. Si
 
 p. 20
 
-> Native C++ GraphQL via cppgraphqlgen. The pattern: schemagen reads schema.graphql at build time and produces Object base classes (object::Order, object::Query); you subclass them and implement the getX methods. Coroutine-based via service::AwaitableScalar / AwaitableObject. Each field is resolved against the owning service — getStock here calls inventory via gRPC, getOrder calls order-service via REST. Dependencies are injected by reference (OrdersClient&, InventoryClient&) from a composition root in main(), as in cpp-statelessness Doc 04 (patterncatalyst.github.io/cpp-statelessness/docs/04-process-scoped-state/). The trade-off: cppgraphqlgen is well maintained, but the C++ resolver code is verbose compared to Strawberry or Apollo. Many production C++ shops choose the Apollo gateway path instead — keep C++ services on REST/gRPC, write the gateway in Node where the GraphQL ecosystem is mature, and accept the extra service in the deployment topology. Either path is defensible; the choice depends on your team's polyglot tolerance.
+> Native C++ GraphQL via cppgraphqlgen. The pattern: schemagen reads schema.graphql at build time and produces Object base classes (object::Order, object::Query); you subclass them and implement the getX methods. Coroutine-based via service::AwaitableScalar / AwaitableObject. Each field is resolved against the owning service — getStock here calls inventory via gRPC, getOrder calls order-service via REST. Dependencies are injected by reference (OrdersClient&, InventoryClient&) from a composition root in main(), as in cpp-statelessness Doc 04 (patterncatalyst.github.io/cpp-statelessness/docs/04-process-scoped-state/). The trade-off: cppgraphqlgen is well maintained, but the C++ resolver code is verbose. Many production C++ shops choose the Apollo gateway path instead — keep C++ services on REST/gRPC, write the gateway in Node where the GraphQL ecosystem is mature, and accept the extra service in the deployment topology. Either path is defensible; the choice depends on your team's polyglot tolerance.
 
 ## [025] COMPOSITION · Three ways to compose — and where each belongs (sldId 280)
 
@@ -588,7 +588,7 @@ Different jobs, often together: substrate (Kafka, Pulsar), compute (Flink), move
 
 p. 33
 
-> Three layers of the event-driven stack: (1) substrate — Kafka (Strimzi on Kubernetes) and Pulsar are the durable log. Pick Kafka by default; reach for Pulsar when geo-replication or tenant isolation is a first-class need. (2) compute — Flink for stateful stream processing, windowed aggregations, and complex event processing. (3) movement — NiFi for routing and transformation between systems; Debezium for database CDC. For C++ services specifically: we're producers and consumers on the substrate. Compute lives in Flink (Java/Scala) — the Stream Processing section frames this as 'stream processing as a pipeline'. Movement is operational tooling, not application code. None of these have native C++ alternatives we'd recommend over the JVM-based incumbents.
+> Three layers of the event-driven stack: (1) substrate — Kafka (Strimzi on Kubernetes) and Pulsar are the durable log. Pick Kafka by default; reach for Pulsar when geo-replication or tenant isolation is a first-class need. (2) compute — Flink for stateful stream processing, windowed aggregations, and complex event processing. (3) movement — NiFi for routing and transformation between systems; Debezium for database CDC. For C++ services specifically: we're producers and consumers on the substrate. Compute lives in Flink, run as its own platform service; the Stream Processing section frames this as 'stream processing as a pipeline'. Movement is operational tooling, not application code. C++ services reach all three over their wire protocols.
 
 ## [040] EVENT-DRIVEN · The log is the source of truth (sldId 295)
 
@@ -614,7 +614,7 @@ A streaming app is a topology of sources, stateful processors and sinks — join
 
 p. 35
 
-> Stream processing is the second layer of the event-driven story: not just transport, but transformation. The topology is sources → stateful processors → sinks; the processors hold windowed state and emit derived streams. For C++ specifically, heavyweight stream processing belongs in Flink (JVM). What's tractable in-process for a C++ service is windowed aggregation over librdkafka's C++ API — small state, bounded windows, no joins across topics. The in-process pattern fits small, bounded state; production-grade joins, CEP and large state belong in Flink, with C++ services as producers and consumers.
+> Stream processing is the second layer of the event-driven story: not just transport, but transformation. The topology is sources → stateful processors → sinks; the processors hold windowed state and emit derived streams. For C++ specifically, heavyweight stream processing belongs in Flink. What's tractable in-process for a C++ service is windowed aggregation over librdkafka's C++ API — small state, bounded windows, no joins across topics. The in-process pattern fits small, bounded state; production-grade joins, CEP and large state belong in Flink, with C++ services as producers and consumers.
 
 ## [043] STREAM PROCESSING · In-process windowed aggregation (sldId 298)
 
@@ -691,7 +691,7 @@ One mechanism, two signals: queue depth for async workers, concurrency for synch
 
 p. 38
 
-> Two KEDA objects, one mechanism. The Kafka ScaledObject scales the payment-consumer deployment based on consumer-group lag — 100 events of lag per replica is a reasonable default, tune to your workload. The HTTPScaledObject (from the KEDA http-add-on) puts an interceptor in front of the service that measures concurrent requests and scales pods to match. Both go to zero when idle — for a C++ binary this is realistic because cold start is fast. For Python or JVM services the scale-to-zero math is harder because the first-request latency dominates. Worth checking your specific Drogon image's cold-start time in your environment before relying on min=0 in production.
+> Two KEDA objects, one mechanism. The Kafka ScaledObject scales the payment-consumer deployment based on consumer-group lag — 100 events of lag per replica is a reasonable default, tune to your workload. The HTTPScaledObject (from the KEDA http-add-on) puts an interceptor in front of the service that measures concurrent requests and scales pods to match. Both go to zero when idle — for a C++ binary this is realistic because cold start is fast. Check your Drogon image's cold-start time in your environment before relying on min=0 in production.
 
 ## [046] Workflows and Jobs (sldId 301)
 
@@ -709,7 +709,7 @@ A coordinator that commands keeps the flow in one place; events that trigger eac
 
 p. 39
 
-> Two ways to coordinate multi-step business processes across services. Orchestration has a central coordinator that commands each step; choreography has services react to each other's events with no central authority. C++-specific framing — orchestration in production normally rides on Temporal or Cadence. There is no first-class Temporal C++ SDK; in our deck, C++ services participate in a Temporal workflow as activities, invoked via gRPC from a Temporal worker written in Go, Java, or TypeScript. The workflow code itself lives in that polyglot worker; the C++ service exposes the activity's grpc::Service. This is the integration pattern we'll lean on whenever a workflow engine appears in the architecture.
+> Two ways to coordinate multi-step business processes across services. Orchestration has a central coordinator that commands each step; choreography has services react to each other's events with no central authority. C++-specific framing — orchestration in production normally rides on Temporal or Cadence. There is no first-class Temporal C++ SDK; in our deck, C++ services participate in a Temporal workflow as activities, invoked via gRPC from a Temporal worker built on one of Temporal's SDKs. The workflow code itself lives in that worker; the C++ service exposes the activity's grpc::Service. This is the integration pattern we'll lean on whenever a workflow engine appears in the architecture.
 
 ## [048] WORKFLOWS AND JOBS · Choosing between the two (sldId 303)
 
@@ -854,7 +854,7 @@ p. 46
 
 p. 47
 
-> Four concrete things a catalog gives you, plus the discipline they depend on: ownership and freshness are enforced at ingest time, not just collected. The bold final bullet is the only C++-specific thing here — the integration is mechanical, but the discipline of keeping the OpenAPI YAML accurate (since C++ doesn't auto-generate it the way FastAPI does) becomes more visible at this layer. If the YAML is stale, the catalog is stale, and consumers find out the hard way.
+> Four concrete things a catalog gives you, plus the discipline they depend on: ownership and freshness are enforced at ingest time, not just collected. The bold final bullet is the only C++-specific thing here — the integration is mechanical, but the discipline of keeping the OpenAPI YAML accurate (Drogon generates no OpenAPI from handlers) becomes more visible at this layer. If the YAML is stale, the catalog is stale, and consumers find out the hard way.
 
 ## [059] Observability (sldId 314)
 
@@ -878,7 +878,7 @@ Three classic pillars plus two that matter more every year. OpenTelemetry emits 
 
 p. 49
 
-> Three classic signals plus two that are now first-class in OpenTelemetry. Baggage carries request-scoped context (tenant_id, user_tier) along the trace; profiles tell you which function is burning CPU or holding locks, continuously, in production. For C++ all five are supported by the OpenTelemetry C++ SDK and OTLP. Profiling specifically is where C++ shines — eBPF-based profilers like Parca or Pyroscope work natively against C++ binaries with DWARF symbols and don't need a runtime agent. Most teams turn on profiling in C++ services much earlier than they would in JVM or Python because the data is so much more directly actionable.
+> Three classic signals plus two that are now first-class in OpenTelemetry. Baggage carries request-scoped context (tenant_id, user_tier) along the trace; profiles tell you which function is burning CPU or holding locks, continuously, in production. For C++ all five are supported by the OpenTelemetry C++ SDK and OTLP. Profiling specifically is where C++ shines — eBPF-based profilers like Parca or Pyroscope work natively against C++ binaries with DWARF symbols and don't need a runtime agent. Turn profiling on early in C++ services: with symbols, each sample maps straight to a source line.
 
 ## [062] OBSERVABILITY · What each signal answers — and when to reach for it (sldId 317)
 
@@ -897,13 +897,13 @@ p. 50
 
 - Manual instrumentation — you write the spans. tracer->StartSpan(...), span->SetAttribute(...), span->AddEvent(...). Needed for business operations the libraries can't know about ('reserve_stock', 'score_fraud').
 - Auto-instrumentation — a library wraps known frameworks for you. For C++: opentelemetry-cpp-contrib ships log bridges (spdlog, glog, Boost.Log, log4cxx) and nginx and Apache httpd modules; gRPC, Drogon, librdkafka and libpq spans are written by hand.
-- Auto-injection — the OpenTelemetry Operator mutates pods at admission to inject an agent. Native auto-injection support for C++ is more limited than for JVM or Python; in practice you ship the OTel SDK statically linked into the binary and configure via env vars.
-- How they layer for C++: link the OTel SDK into your binary → add manual middleware spans for Drogon/Kafka boundaries → add manual business spans on top. Less framework auto-coverage than Python; more deterministic.
-- Trade-off: manual costs effort but produces precise, low-noise traces. Auto in C++ covers fewer frameworks than in Python/JVM, so most C++ services run mostly-manual with a thin instrumentation library.
+- Auto-injection — the OpenTelemetry Operator mutates pods at admission to inject an agent. The Operator has no C++ agent to inject; in practice you ship the OTel SDK statically linked into the binary and configure via env vars.
+- How they layer for C++: link the OTel SDK into your binary → add manual middleware spans for Drogon/Kafka boundaries → add manual business spans on top. Every span is one you wrote, so the trace is deterministic.
+- Trade-off: manual costs effort but produces precise, low-noise traces. Auto-instrumentation in C++ covers few libraries, so most C++ services run mostly-manual with a thin instrumentation library.
 
 p. 51
 
-> Where C++ OTel auto-instrumentation stands. Python and JVM have far more ready-made auto-instrumentation libraries; for C++, opentelemetry-cpp-contrib covers logging bridges and the nginx and httpd modules, while gRPC, Drogon, librdkafka, libpq and most C++ frameworks need the boundary spans written by hand (opentelemetry-cpp's examples/grpc shows the context propagation). This is more work but produces cleaner traces: fewer spurious framework spans, and every span you see exists for a reason. Auto-injection: the OTel Operator's auto-injection (where Kubernetes mutates the pod to add a sidecar agent) is JVM/Python/Node-first; C++ services typically link the SDK in and configure with OTEL_EXPORTER_OTLP_ENDPOINT and friends from env vars. Cleaner deploy story either way.
+> Where C++ OTel auto-instrumentation stands. For C++, opentelemetry-cpp-contrib covers logging bridges and the nginx and httpd modules, while gRPC, Drogon, librdkafka, libpq and most C++ frameworks need the boundary spans written by hand (opentelemetry-cpp's examples/grpc shows the context propagation). This is more work but produces cleaner traces: fewer spurious framework spans, and every span you see exists for a reason. Auto-injection: the OTel Operator's auto-injection (where Kubernetes mutates the pod to add a sidecar agent) has no C++ agent; C++ services link the SDK in and configure with OTEL_EXPORTER_OTLP_ENDPOINT and friends from env vars. Cleaner deploy story either way.
 
 ## [064] OBSERVABILITY · Auto-instrument Drogon with OpenTelemetry (sldId 319)
 
@@ -1026,7 +1026,7 @@ p. 57
 
 p. 58
 
-> Six tools that pay for themselves before you ever hit production. The pattern across all of them: exercise the system from outside, watch what the platform reports back, fix the gap between expectation and observation. C++ specific: perf and eBPF-based profilers are far more useful in C++ than in managed runtimes — flame graphs against DWARF symbols show you the actual function names, no interpreter or JIT layer to peel back. Pyroscope's eBPF profiler can attach to a running Drogon binary with zero source changes and produce continuous flame graphs in Grafana. Worth turning on in staging from day one.
+> Six tools that pay for themselves before you ever hit production. The pattern across all of them: exercise the system from outside, watch what the platform reports back, fix the gap between expectation and observation. C++ specific: perf and eBPF-based profilers map straight onto C++ code: flame graphs against DWARF symbols show the actual function names of the running binary. Pyroscope's eBPF profiler can attach to a running Drogon binary with zero source changes and produce continuous flame graphs in Grafana. Worth turning on in staging from day one.
 
 ## [071] Security (sldId 326)
 
@@ -1042,7 +1042,7 @@ Cloud → Cluster → Container → Code. Concentric layers, each layer protects
 
 p. 59
 
-> The 4 C's model (Cloud, Cluster, Container, Code) is the CNCF's framing for defence in depth. Each layer protects what's inside it; controls at the wrong layer give false confidence — network ACLs can't save you from SQL injection in your handler. For C++ specifically, the Container and Code layers carry slightly different idioms than managed runtimes: minimal base images get even smaller (no JVM, no Python interpreter — a statically-linked C++ binary in distroless or scratch is realistic), and the Code layer gets help from compiler hardening flags (-fstack-protector-strong, -D_FORTIFY_SOURCE=2, PIE/ASLR) and sanitisers (ASan, UBSan) in CI. The Container and Code controls compound.
+> The 4 C's model (Cloud, Cluster, Container, Code) is the CNCF's framing for defence in depth. Each layer protects what's inside it; controls at the wrong layer give false confidence — network ACLs can't save you from SQL injection in your handler. For C++ specifically, the Container layer gets a small image (a statically linked C++ binary needs no interpreter or language runtime, so distroless or scratch is realistic), and the Code layer gets help from compiler hardening flags (-fstack-protector-strong, -D_FORTIFY_SOURCE=2, PIE/ASLR) and sanitisers (ASan, UBSan) in CI. The Container and Code controls compound.
 
 ## [073] SECURITY · The 4 C's — what each layer enforces, and who owns it (sldId 328)
 
@@ -1055,7 +1055,7 @@ p. 59
 
 p. 60
 
-> The 4 C's in detail with C++-specific notes added at each layer where they matter. Container: a C++ binary compiled with all dependencies statically linked can run on gcr.io/distroless/static-debian12 or even FROM scratch — image sizes in the single-digit MB are routine, attack surface is minimal. Code: the C++ controls (compiler hardening flags, sanitisers in CI) catch a class of bugs that managed runtimes don't have at all but the C++ ecosystem has tooling for. Pin them in your CMake preset and they're free thereafter. The cross-cutting rule is the headline: defence in depth means controls at every layer, not just the one you find convenient.
+> The 4 C's in detail with C++-specific notes added at each layer where they matter. Container: a C++ binary compiled with all dependencies statically linked can run on gcr.io/distroless/static-debian12 or even FROM scratch — image sizes in the single-digit MB are routine, attack surface is minimal. Code: the C++ controls (compiler hardening flags, sanitisers in CI) catch memory-safety bugs early. Pin them in your CMake preset and they're free thereafter. The cross-cutting rule is the headline: defence in depth means controls at every layer, not just the one you find convenient.
 
 ## [074] SECURITY · Seven patterns to know (sldId 329)
 
@@ -1078,7 +1078,7 @@ mTLS, JWT validation, rate limiting, audit logging — a companion process in th
 
 p. 62
 
-> The sidecar is the security pattern that covers the most ground in a Kubernetes deployment. Istio's istio-proxy (Envoy) sidecar handles mTLS, JWT validation, rate limiting, and audit logging uniformly across every workload — your C++ binary, your Java binary, your Python binary all get the same security guarantees with the same config. Cost: one extra container per Pod (~20-50 MB memory, sub-second startup). For a fleet of C++ services where each binary is itself only a few MB, the sidecar can be larger than the app. That's fine — the security guarantee is what you're paying for. The app never re-implements what the sidecar does. No JWT library in your C++ binary, no mTLS in your code. The sidecar does it; the app reads trusted headers.
+> The sidecar is the security pattern that covers the most ground in a Kubernetes deployment. Istio's istio-proxy (Envoy) sidecar handles mTLS, JWT validation, rate limiting, and audit logging uniformly across every workload — every workload gets the same security guarantees with the same config. Cost: one extra container per Pod (~20-50 MB memory, sub-second startup). For a fleet of C++ services where each binary is itself only a few MB, the sidecar can be larger than the app. That's fine — the security guarantee is what you're paying for. The app never re-implements what the sidecar does. No JWT library in your C++ binary, no mTLS in your code. The sidecar does it; the app reads trusted headers.
 
 ## [076] SECURITY · SIDECAR · Reading the sidecar's trusted headers (sldId 331)
 
@@ -1354,7 +1354,7 @@ Each anti-pattern reintroduces the coupling the architecture worked to remove.
 
 p. 77
 
-> Every anti-pattern in this section is the same shape: coupling sneaking back in. The distributed monolith looks like microservices until you try to deploy one without the others. Shared databases look like fast development until two teams change the same table. Synchronous chains look efficient until one slow hop takes the whole flow down. For C++ specifically, the temptation profile is slightly different from Python or JVM. C++ developers reach for in-process shared state readily because it's cheap; the discipline of 'in-process is per-service, never cross-service' has to be enforced explicitly. cpp-statelessness covers the per-service in-process state patterns, PMR arenas and RAII connection pools (patterncatalyst.github.io/cpp-statelessness/docs/04-process-scoped-state/); the anti-pattern is when that state becomes a shared assumption across services.
+> Every anti-pattern in this section is the same shape: coupling sneaking back in. The distributed monolith looks like microservices until you try to deploy one without the others. Shared databases look like fast development until two teams change the same table. Synchronous chains look efficient until one slow hop takes the whole flow down. For C++ specifically, in-process shared state is cheap, so developers reach for it readily; the discipline of 'in-process is per-service, never cross-service' has to be enforced explicitly. cpp-statelessness covers the per-service in-process state patterns, PMR arenas and RAII connection pools (patterncatalyst.github.io/cpp-statelessness/docs/04-process-scoped-state/); the anti-pattern is when that state becomes a shared assumption across services.
 
 ## [092] ANTI-PATTERNS · The heuristics that keep you out of them (sldId 347)
 
@@ -1367,7 +1367,7 @@ p. 77
 
 p. 78
 
-> Six heuristics — five universal, one C++-specific. The universal ones come straight from the Python deck; the C++-specific one matters because C++ makes shared memory tempting in a way Python or JVM don't. mmap, shared memory segments, even a static library that wraps a 'singleton config': all of these become coupling that the deployment topology hides until something breaks. The shipping rule: every C++ service is a process. Two services that 'happen to share a memory region' are one service with extra steps. If they need to share, use a data store or message bus; pay the deserialisation cost and get the operational benefits.
+> Six heuristics — five universal, one C++-specific. The C++-specific one matters because C++ makes shared memory cheap and tempting. mmap, shared memory segments, even a static library that wraps a 'singleton config': all of these become coupling that the deployment topology hides until something breaks. The shipping rule: every C++ service is a process. Two services that 'happen to share a memory region' are one service with extra steps. If they need to share, use a data store or message bus; pay the deserialisation cost and get the operational benefits.
 
 ## [093] IN CLOSING · The whole talk, in five lines (sldId 348)
 
@@ -1419,7 +1419,7 @@ Designing Cloud-Native APIs · C++23 · Drogon · gRPC · Kafka · Kubernetes
 
 p. 81
 
-> Glossary 1 of 2 — protocols, data, events. Two C++-specific entries swapped in: libpq (replaces Python's asyncpg) and nlohmann::json (replaces Pydantic for the JSON-handling concern; serialisation and validation are separate concerns in C++ — nlohmann::json does the deserialisation, validation rides on top via something like JSON Schema or hand-rolled checks).
+> Glossary 1 of 2 — protocols, data, events. Two C++-specific entries: libpq, the PostgreSQL client library, and nlohmann::json. Serialisation and validation are separate concerns in C++: nlohmann::json does the deserialisation, and validation rides on top through JSON Schema or hand-rolled checks.
 
 ## [097] REFERENCE · Glossary of acronyms (2 of 2) — platform, security, telemetry (sldId 352)
 
@@ -1430,7 +1430,7 @@ p. 81
 
 p. 82
 
-> Glossary 2 of 2 — platform, security, observability, plus a C++ build & runtime row replacing the Python deck's WSGI/ASGI/GIL/venv row.
+> Glossary 2 of 2 — platform, security, observability, plus a C++ build and runtime row.
 
 ## [098] Protocols in Depth (sldId 353)
 
@@ -1464,7 +1464,7 @@ Reach and caching, or raw speed, or client-shaped responses — choose on the wi
 
 p. 85
 
-> The wire-level differences. REST: HTTP/1.1 by default (HTTP/2 sometimes), text JSON, cacheable via standard headers, ubiquitous browser support. gRPC: HTTP/2 always, binary protobuf, bidirectional streaming, no browser support without grpc-web. GraphQL: HTTP/1.1 POST by default (with WebSocket subscriptions for live data), text JSON over the wire, single endpoint. C++ wire considerations: protobuf's binary encoding is meaningfully smaller and faster to parse than JSON — for high-volume internal paths the CPU saving compounds. JSON parse cost in C++ with nlohmann::json is competitive with Java/.NET but slower than protobuf by 5-10x for the same payload.
+> The wire-level differences. REST: HTTP/1.1 by default (HTTP/2 sometimes), text JSON, cacheable via standard headers, ubiquitous browser support. gRPC: HTTP/2 always, binary protobuf, bidirectional streaming, no browser support without grpc-web. GraphQL: HTTP/1.1 POST by default (with WebSocket subscriptions for live data), text JSON over the wire, single endpoint. C++ wire considerations: protobuf's binary encoding is meaningfully smaller and faster to parse than JSON — for high-volume internal paths the CPU saving compounds. JSON parsing with nlohmann::json runs 5-10x slower than protobuf for the same payload.
 
 ## [102] APPENDIX A · PROTOCOLS · Choosing between them in practice (sldId 357)
 
@@ -1696,7 +1696,7 @@ A long-lived connection pins to one pod; new pods get no existing connections an
 
 p. 96
 
-> Kubernetes is built on the assumption that pods are interchangeable and requests are short. WebSockets violate both. A connection lives for hours; the LB can't migrate it without dropping it. New replicas only receive new connections — existing hotspots stay hot. Scale-down severs whatever connections were on the evicted pods. For C++ this is the same problem as for any language: C++ can handle tens of thousands of concurrent sockets per pod (vs Python's few thousand), which delays the problem but does not solve it. The backplane, graceful drain and resume are the fixes.
+> Kubernetes is built on the assumption that pods are interchangeable and requests are short. WebSockets violate both. A connection lives for hours; the LB can't migrate it without dropping it. New replicas only receive new connections — existing hotspots stay hot. Scale-down severs whatever connections were on the evicted pods. For C++ this is the same problem as for any language: C++ can handle tens of thousands of concurrent sockets per pod, which delays the problem but does not solve it. The backplane, graceful drain and resume are the fixes.
 
 ## [115] APPENDIX C · WEBSOCKETS · The scaling problem, stated precisely (sldId 370)
 
@@ -1790,7 +1790,7 @@ Memory won't survive a pod restart — persist every step transition in a DB, an
 
 p. 102
 
-> Three options for saga state durability. (1) Database row — one row per saga, row-locked for the duration of advance(); cheapest for short sagas. (2) Event log (Kafka) — append every step transition as an event; the current state is the fold of the log; replay is trivial. (3) Workflow engine — Temporal / Cadence owns the state; your code is just activity implementations. For C++ specifically: option (1) is the default in this deck because it pairs cleanly with the libpq + PgTxn RAII patterns. Option (3) means C++ services are Temporal activities behind a workflow worker written in Go/Java/TS (since C++ has no first-class Temporal SDK). Option (2) requires an event-sourcing commitment across the whole system; reach for it when audit and time-travel queries matter.
+> Three options for saga state durability. (1) Database row — one row per saga, row-locked for the duration of advance(); cheapest for short sagas. (2) Event log (Kafka) — append every step transition as an event; the current state is the fold of the log; replay is trivial. (3) Workflow engine — Temporal / Cadence owns the state; your code is just activity implementations. For C++ specifically: option (1) is the default in this deck because it pairs cleanly with the libpq + PgTxn RAII patterns. Option (3) means C++ services are Temporal activities behind a workflow worker built on a Temporal SDK (Temporal ships no C++ SDK). Option (2) requires an event-sourcing commitment across the whole system; reach for it when audit and time-travel queries matter.
 
 ## [122] APPENDIX D · SAGAS · A persisted saga state machine with boost::sml (sldId 377)
 
@@ -2017,7 +2017,7 @@ Pick the canonical code (UNAVAILABLE = retryable) and attach ErrorInfo + RetryIn
 
 p. 112
 
-> Rich status in C++ gRPC is more verbose than Python but mechanically identical. The google.rpc.Status proto is serialised into the binary trailer; client SDKs unpack it and surface ErrorInfo + RetryInfo to caller code. Helper utility worth writing once: a make_grpc_error(code, machine_code, message, retry_delay) function that does this boilerplate. Drop it in a shared header used by every C++ gRPC service. The discipline that matters: every error path returns a well-shaped Status, not the default grpc::Status::CANCELLED.
+> Rich status in C++ gRPC is verbose but mechanical. The google.rpc.Status proto is serialised into the binary trailer; client SDKs unpack it and surface ErrorInfo + RetryInfo to caller code. Helper utility worth writing once: a make_grpc_error(code, machine_code, message, retry_delay) function that does this boilerplate. Drop it in a shared header used by every C++ gRPC service. The discipline that matters: every error path returns a well-shaped Status, not the default grpc::Status::CANCELLED.
 
 ## [133] APPENDIX E · ERRORS · Kafka: retry topics and a dead-letter queue (sldId 388)
 
@@ -2398,7 +2398,7 @@ RAII, std::stop_token, SIGTERM: the C++ toolkit.
 
 p. 137
 
-> Graceful shutdown is where C++ has a clear advantage in cloud-native architecture. The language gives you tools (RAII, std::stop_token, deterministic destruction) that managed runtimes don't have, but you have to apply them consistently. This appendix is the architectural framing; Example 21 is the runnable C++ version, and cpp-statelessness Doc 09 covers the readiness and signal-handling side (patterncatalyst.github.io/cpp-statelessness/docs/09-health-checks/).
+> Graceful shutdown is where C++ has a clear advantage in cloud-native architecture. The language gives you tools (RAII, std::stop_token, scoped destruction) that give deterministic cleanup when you apply them consistently. This appendix is the architectural framing; Example 21 is the runnable C++ version, and cpp-statelessness Doc 09 covers the readiness and signal-handling side (patterncatalyst.github.io/cpp-statelessness/docs/09-health-checks/).
 
 ## [161] APPENDIX H · SHUTDOWN · What happens when Kubernetes stops a pod (sldId 416)
 
@@ -2571,7 +2571,7 @@ p. 149
 - Nginx: ubiquitous web server / LB; location-block routing; widely used as ingress controller. Also C.
 - Envoy: the modern L7 proxy; HTTP/2, gRPC, dynamic config; the sidecar of choice. Written in C++.
 - Istio: a control plane built on Envoy; CRDs for routing, security, observability across the mesh.
-- Kong, Traefik, Spring Cloud Gateway: opinionated API gateways with plugin ecosystems.
+- Kong, Traefik, Apache APISIX: opinionated API gateways with plugin ecosystems.
 - Drogon + sol2 / Lua: when the routing logic is a business rule, push it into the C++ service — embedded Lua scripts that domain experts can edit, executed safely in a sandboxed VM.
 
 p. 150
@@ -2822,11 +2822,11 @@ p. 161
 - Pushing those rules into HAProxy ACLs or VirtualService matches does not scale: domain experts own them, they change often, and they depend on the payload, not just the envelope.
 - The pattern: an in-app router (Drogon middleware, a custom dispatcher) calls a rule engine and routes on the result. The engine reads the payload and business context.
 - It runs inside one service, behind the mesh — not on the network. The mesh still does mTLS, retries and locality; the rule engine just decides where to send the message next.
-- C++ specifics: the rules-engine ecosystem is thinner in C++ than in JVM/Python. Three pragmatic options: (1) embed Lua via sol2 (rules as Lua scripts, hot-reloadable); (2) hand-rolled std::function dispatch tables; (3) embed Python via pybind11 for power users.
+- C++ specifics: few rule engines target C++. Three pragmatic options: (1) embed Lua via sol2 (rules as Lua scripts, hot-reloadable); (2) hand-rolled std::function dispatch tables; (3) embed Python via pybind11 for power users.
 
 p. 162
 
-> Business-rule routing in C++. The Python deck uses durable-rules; for C++ services we recommend sol2 + Lua because: (a) sol2 is modern C++ (header-only, MIT licensed); (b) Lua is small, embeddable, and sandboxable; (c) domain experts can edit .lua files without C++ build tooling. The Lua rules and the dispatcher show the pattern in code.
+> Business-rule routing in C++. For C++ services we recommend sol2 + Lua because: (a) sol2 is modern C++ (header-only, MIT licensed); (b) Lua is small, embeddable, and sandboxable; (c) domain experts can edit .lua files without C++ build tooling. The Lua rules and the dispatcher show the pattern in code.
 
 ## [187] APPENDIX I · L7 ROUTING · Drogon + sol2 / Lua: routing by business rules (sldId 442)
 
@@ -3301,7 +3301,7 @@ One template, one prefix, one TTL, one loader: wire it up once and every caller 
 
 p. 189
 
-> Templated read-through. Type-safe at compile time (the cache returns T, not bytes); the loader is a std::function returning Task<std::optional<T>>. Compared to Python's dynamic version, the C++ version forces you to declare the type but rewards you with a zero-cost interface — the compiler inlines through it. One ReadThrough<T> per cached type lives at process scope.
+> Templated read-through. Type-safe at compile time (the cache returns T, not bytes); the loader is a std::function returning Task<std::optional<T>>. The C++ version makes you declare the type and rewards you with a zero-cost interface — the compiler inlines through it. One ReadThrough<T> per cached type lives at process scope.
 
 ## [216] APPENDIX L · WRITE-THROUGH · Write-through — cache and DB written synchronously (sldId 471)
 
@@ -4249,7 +4249,7 @@ The schema file and the OTLP endpoint http://lgtm:4318 are the same ones compose
 
 > Each compose element has a Kubernetes counterpart, and each counterpart changes something. Kafka becomes a Kafka resource that the Strimzi operator turns into a broker; the plain listener on port 9092 is in-cluster only. Postgres becomes a StatefulSet that mounts the same schema file compose mounts.
 >
-> The demo credential moves out of every service's environment into one Secret. Only order-service has an HTTP surface, so it alone has startup and readiness probes, with a 150-second startup window for the JVM and .NET images. The consumers have no HTTP surface: the cluster restarts them if they exit, and they start from the earliest offset, so a restart loses nothing.
+> The demo credential moves out of every service's environment into one Secret. Only order-service has an HTTP surface, so it alone has startup and readiness probes, with a 150-second startup window. The consumers have no HTTP surface: the cluster restarts them if they exit, and they start from the earliest offset, so a restart loses nothing.
 
 ## [278] APPENDIX R · MINIKUBE · One overlay per language (sldId 533)
 

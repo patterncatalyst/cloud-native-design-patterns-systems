@@ -8,28 +8,16 @@
 
   Usage (place the marker, then one fenced block per label, IN THIS ORDER):
 
-      {% raw %}{% include codetabs.html langs="Spring Boot|Quarkus|.NET|Python|C++|Go" %}{% endraw %}
+      {% raw %}{% include codetabs.html langs="C++|Rust" %}{% endraw %}
 
-      ```java
-      // Spring Boot
-      ```
-      ```java
-      // Quarkus
-      ```
-      ```csharp
-      // .NET
-      ```
-      ```python
-      # Python
-      ```
       ```cpp
       // C++
       ```
-      ```go
-      // Go
+      ```rust
+      // Rust
       ```
 
-  Fewer labels are fine for language-specific chapters. Selecting a tab
+  A single label renders one tab (validate_site.py allows C++ and Rust). Selecting a tab
   syncs every group on the page and is remembered across pages.
 {%- endcomment -%}
 <div class="codetabs" data-langs="{{ include.langs }}"></div>

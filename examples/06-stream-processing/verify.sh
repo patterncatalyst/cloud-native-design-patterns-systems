@@ -119,8 +119,8 @@ for i in $(seq 1 10); do
 done
 sleep 3
 
-# Lag on the input topic only (order.placed): stream frameworks also put their own
-# internal topics in the group (Faust reads its changelog without committing).
+# Lag on the input topic only (order.placed): the group also reads its repartition
+# topic (stream-processor-by-merchant), so count lag on order.placed only.
 # Per partition, lag is LOG-END-OFFSET minus CURRENT-OFFSET; a partition the group
 # has not committed on yet shows CURRENT-OFFSET "-", so count its whole log rather
 # than zero (a sticky partitioner can put the whole burst there).

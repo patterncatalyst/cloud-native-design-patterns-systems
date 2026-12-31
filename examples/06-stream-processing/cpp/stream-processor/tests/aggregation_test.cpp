@@ -75,7 +75,7 @@ int main() {
         CHECK(after && after->count == 2);
     }
 
-    // event parsing, same rules as the Go and Kafka Streams versions
+    // event parsing: string ids as is, numbers and booleans as JSON text, anything else dropped
     {
         auto e = parse_order_event(R"({"merchant_id":"merchant-a","total":10.0})");
         CHECK(e && e->merchant == "merchant-a" && e->total_text == "10.0");

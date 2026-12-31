@@ -32,7 +32,6 @@ might expect.
 | URL / URI | Uniform Resource Locator / Identifier | The address of a resource; a URI identifies, a URL also locates |
 | DTO | Data Transfer Object | A shape passed across a boundary; sharing one is *model coupling* |
 | BFF | Backend for Frontend | An API tailored to one client, often a GraphQL gateway |
-| SOAP / WSDL | Simple Object Access Protocol / Web Services Description Language | Legacy XML RPC and its contracts, migrated away from |
 | W3C | World Wide Web Consortium | Owner of standards like the `traceparent` trace-context header |
 
 ## Data and persistence
@@ -48,7 +47,6 @@ might expect.
 | ORM | Object-Relational Mapping | Mapping rows to objects and back; the layer an application uses to avoid hand-written SQL |
 | PII | Personally Identifiable Information | Data that defines a privacy and encryption boundary |
 | TTL | Time To Live | How long a cached entry or record stays valid before expiry |
-| MSDTC | Microsoft Distributed Transaction Coordinator | The two-phase-commit coordinator that sagas replace across services |
 | N+1 | the N+1 query problem | One query per row instead of one batched query, fixed with batching |
 
 ## Events, messaging, and streaming
@@ -57,7 +55,6 @@ might expect.
 |---|---|---|
 | DLQ | Dead-Letter Queue | Where a poison record goes after bounded retries, so the partition keeps moving |
 | EIP | Enterprise Integration Patterns | The messaging-pattern vocabulary (router, translator, aggregator) |
-| MSMQ | Microsoft Message Queuing | The legacy Windows queue replaced by Kafka |
 | NATS | a lightweight messaging system | An alternative broker named alongside Kafka |
 
 ## Platform, delivery, and infrastructure
@@ -78,7 +75,6 @@ might expect.
 | VPC / VPN | Virtual Private Cloud / Network | Network isolation boundaries referenced in passing |
 | CI | Continuous Integration | Where compatibility and module-boundary checks run automatically |
 | SDK | Software Development Kit | A language's client library, e.g. the OpenTelemetry SDK |
-| DI / CDI | Dependency Injection / Contexts and Dependency Injection | Wiring dependencies; CDI is the Jakarta standard |
 | LTS | Long-Term Support | A release supported for years, the kind to pin in production |
 | PID | Process ID | PID 1 in a container receives `SIGTERM` on shutdown |
 | I/O | Input/Output | Work the domain core delegates to adapters in hexagonal architecture |
@@ -99,7 +95,6 @@ might expect.
 | KMS | Key Management Service | Where encryption keys live, outside the application |
 | MFA | Multi-Factor Authentication | A second identity factor at the edge |
 | OPA | Open Policy Agent | The policy-as-code engine for authorisation decisions |
-| AD / NTLM | Active Directory / NT LAN Manager | Windows identity and its legacy auth, replaced by OIDC and mTLS |
 
 ## Observability and reliability
 
@@ -113,9 +108,7 @@ might expect.
 | USE | Utilization, Saturation, Errors | The resource-centric monitoring method |
 | RTT | Round-Trip Time | Network latency; what locality-aware routing minimises |
 | p50 / p99 | 50th / 99th percentile | Latency percentiles: p99 is where L7 hop overhead shows up |
-| MDC | Mapped Diagnostic Context | Per-request fields attached to every log line, e.g. the trace id |
 | SRE | Site Reliability Engineering | The discipline behind SLOs, error budgets, and these methods |
-| ETW | Event Tracing for Windows | The legacy telemetry source replaced by OpenTelemetry |
 
 ## Domain, architecture, and language
 

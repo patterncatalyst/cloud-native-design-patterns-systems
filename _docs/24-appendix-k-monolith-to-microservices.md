@@ -43,8 +43,7 @@ not merely a stepping stone. It is still one deployable, but with strict in-proc
 boundaries: each module exposes a clear public API (`PlaceOrder`, `ReserveStock`,
 `ChargeCard`) and keeps its internals private. The defining discipline is *enforcement*: not
 a gentlemen's agreement but build tooling that fails CI when one module reaches into
-another's internals (import-linter or modulegraph rules in Python; module-system or
-build-dependency rules on the JVM and .NET). You get most of the benefit of microservices
+another's internals (in C++, a module built as a CMake library target keeps its internal headers in a PRIVATE include directory, so another module's include path never reaches them, and a CI step that greps for cross-module includes catches the rest). You get most of the benefit of microservices
 (clear boundaries, replaceable modules, independent reasoning) at a fraction of the
 operational cost: one deployment, one log stream, one debugger session. And if you later need
 to split, it is a small refactor (rename the public API, move the files, ship) not a
@@ -103,7 +102,7 @@ before it reaches the legacy system, giving yourself a place to redirect later.
 
 {% include excalidraw.html
    file="24-proxy-step-zero"
-   alt="Step zero of every migration: introduce a routing layer before extracting anything. Clients hit a proxy or reverse proxy (nginx, Envoy, HAProxy, or YARP) through which all traffic now flows, and the proxy forwards everything to the monolith, which still owns everything and doesn't know about the proxy. New services like an extracted Orders.svc and a future Inventory.svc are soon to come behind the proxy's future routes. There is zero behaviour change for clients on day one, but the lever to route traffic to extracted services is now in place, and the proxy is also where TLS, auth, rate-limiting, and observability consolidate."
+   alt="Step zero of every migration: introduce a routing layer before extracting anything. Clients hit a proxy or reverse proxy (nginx, Envoy, or HAProxy) through which all traffic now flows, and the proxy forwards everything to the monolith, which still owns everything and doesn't know about the proxy. New services like an extracted Orders.svc and a future Inventory.svc are soon to come behind the proxy's future routes. There is zero behaviour change for clients on day one, but the lever to route traffic to extracted services is now in place, and the proxy is also where TLS, auth, rate-limiting, and observability consolidate."
    caption="Figure K.5: The proxy is step zero: add the routing layer first, forwarding everything to the monolith, so later cutovers are a config change not a client release" %}
 
 Once the proxy is in place it pays off by *redirecting* a slice: by path

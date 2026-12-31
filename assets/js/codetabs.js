@@ -4,7 +4,7 @@
  * marker emitted by _includes/codetabs.html, absorb the following N Rouge
  * code blocks (N = number of pipe-separated labels) into a tab group.
  * Selecting a language syncs every group on the page and is remembered in
- * localStorage so a reader who picks ".NET" keeps seeing .NET everywhere.
+ * localStorage so a reader who picks "Rust" keeps seeing Rust everywhere.
  */
 (function () {
   "use strict";
