@@ -218,21 +218,25 @@ def gen_12():
 
 def gen_16():
     gd.OUT = "../examples/16-websockets"
-    gd.emit("architecture", 500, 240,
+    gd.emit("architecture", 640, 300,
         nodes=[
-            {"x": 20, "y": 30, "w": 120, "h": 50, "lines": ["WS clients"], "style": "sub"},
-            {"x": 60, "y": 120, "w": 130, "h": 50, "lines": ["ws-pod-1", ":8081"], "style": "box"},
-            {"x": 280, "y": 120, "w": 130, "h": 50, "lines": ["ws-pod-2", ":8082"], "style": "box"},
-            {"x": 170, "y": 200, "w": 140, "h": 40, "lines": ["Redis pub/sub", "ws:broadcast"], "style": "accent"},
+            {"x": 20, "y": 30, "w": 140, "h": 56, "lines": ["client A", "group order-99"], "style": "sub"},
+            {"x": 480, "y": 30, "w": 140, "h": 56, "lines": ["client B", "group order-99"], "style": "sub"},
+            {"x": 250, "y": 30, "w": 140, "h": 56, "lines": ["POST /send", "?group=order-99"], "style": "sub"},
+            {"x": 40, "y": 135, "w": 160, "h": 60, "lines": ["ws-pod-1 :8081", "session hub, ack window"], "style": "box"},
+            {"x": 440, "y": 135, "w": 160, "h": 60, "lines": ["ws-pod-2 :8082", "session hub, ack window"], "style": "box"},
+            {"x": 230, "y": 225, "w": 180, "h": 50, "lines": ["Redis pub/sub", "ws:fanout"], "style": "accent"},
         ],
         edges=[
-            {"x1": 60, "y1": 80, "x2": 100, "y2": 120, "label": "WS"},
-            {"x1": 120, "y1": 80, "x2": 340, "y2": 120, "label": "WS"},
-            {"x1": 125, "y1": 170, "x2": 210, "y2": 200, "bidir": True},
-            {"x1": 345, "y1": 170, "x2": 270, "y2": 200, "bidir": True},
+            {"x1": 90, "y1": 86, "x2": 110, "y2": 135, "label": "Envelope", "lx": -34, "bidir": True},
+            {"x1": 550, "y1": 86, "x2": 530, "y2": 135, "label": "Envelope", "lx": 36, "bidir": True},
+            {"x1": 350, "y1": 86, "x2": 470, "y2": 135, "dashed": True},
+            {"x1": 130, "y1": 195, "x2": 245, "y2": 225, "bidir": True},
+            {"x1": 510, "y1": 195, "x2": 395, "y2": 225, "bidir": True},
         ],
         notes=[
-            {"x": 160, "y": 20, "text": "cross-pod delivery via backplane", "size": 10, "color": "#888888"},
+            {"x": 20, "y": 20, "text": "binary protobuf frames: version, seq, type, payload", "size": 10, "color": "#888888"},
+            {"x": 20, "y": 292, "text": "every pod delivers from its subscriber, the sender included", "size": 10, "color": "#888888"},
         ],
     )
 

@@ -163,3 +163,11 @@ A Ping/Pong round trip after Subscribe or Unsubscribe acts as an ordering barrie
 6. **Deck:** fix13 now (372 code, 373 notes, optionally the 374 bullet). **Recommended**, because the field numbers currently contradict the appendix. The alternative is deferring to the deck rebuild.
 7. **Figures:** a new Figure C.6 `16-ws-ack-window`, plus a regenerated example `architecture.svg`. **Recommended.** No groups figure, which keeps the captions in order without renumbering.
 8. **Limits in compose:** `ACK_WINDOW=16`, `RETAIN_FRAMES=256`, `SESSION_TTL_SECONDS=10`, and a 4 KiB cap on `/send` messages. **Recommended.**
+
+## Handoff notes (2026-12-31)
+
+- F1 done. D1 uses this alt text byte for byte in `_docs/16` and `diagrams.html` for `16-ws-ack-window`:
+  "Diagram of the ack window for one client: frames with seq 1 to 16 are in flight and none is acked, so the window is full. When the next update needs a slot, a must-deliver session is closed with 1008 and its frames are retained for resume, while a live-feed session skips the update without assigning a seq."
+  Caption: "Figure C.6: The ack window. When 16 frames are unacked, a must-deliver session closes with 1008 and keeps its frames for resume (10 s, 256 frames). A live-feed session skips the update and takes no seq."
+- D1 must also fix `assets/diagrams/16-ws-protobuf-envelope.{svg,excalidraw}` (and its alt in `_docs/16` and `diagrams.html`): it shows "version uint32 = 2"; the wire contract uses version 1 (version 2 is the "unknown version" check). Same for any `set_version(2)` in the Appendix C snippets.
+- C1 done: CI uses the example root only when the Containerfile COPYs from `cpp/ws-server/...`; example 16's Containerfile must do so.
