@@ -165,62 +165,6 @@
   ],
   "allow": [
     {
-      "path": "examples/PREREQUISITES.md",
-      "line": "^cached virtual environment under `~/\\.cache/cndp-verify` when the host Python lacks them$",
-      "terms": [
-        "python"
-      ],
-      "why": "the verify scripts run on the host's Python; a tooling prerequisite, not a service language"
-    },
-    {
-      "path": "_example_pages/prerequisites.md",
-      "line": "^cached virtual environment under `~/\\.cache/cndp-verify` when the host Python lacks them$",
-      "terms": [
-        "python"
-      ],
-      "why": "the rendered copy of the prerequisites page carries the same host-Python sentence"
-    },
-    {
-      "path": "examples/16-websockets/README.md",
-      "line": "^- Python 3 with `websockets` and `aiohttp` packages \\(for verify\\.sh\\)$",
-      "terms": [
-        "python"
-      ],
-      "why": "verify.sh drives the WebSocket checks with a Python websockets client"
-    },
-    {
-      "path": "examples/16-websockets/verify.sh",
-      "line": "^# The WebSocket checks use the Python `websockets` and `aiohttp` clients\\. If the$",
-      "terms": [
-        "python"
-      ],
-      "why": "verify.sh bootstraps a venv for the Python websockets test client"
-    },
-    {
-      "path": "examples/16-websockets/verify.sh",
-      "line": "^    \\[ -x \"\\$VENV/bin/python\" \\] \\|\\| python3 -m venv \"\\$VENV\"$",
-      "terms": [
-        "python"
-      ],
-      "why": "venv bootstrap for the Python websockets test client"
-    },
-    {
-      "path": "examples/16-websockets/verify.sh",
-      "line": "^    \"\\$VENV/bin/python\" -c 'import websockets, aiohttp' 2>/dev/null \\\\$",
-      "terms": [
-        "python"
-      ],
-      "why": "venv bootstrap for the Python websockets test client"
-    },
-    {
-      "path": "examples/16-websockets/verify.sh",
-      "line": "^    PY=\"\\$VENV/bin/python\"$",
-      "terms": [
-        "python"
-      ],
-      "why": "venv bootstrap for the Python websockets test client"
-    },
-    {
       "path": "README.md",
       "line": "^which covers Spring Boot, Quarkus, \\.NET, Python, and Go\\.$",
       "terms": [

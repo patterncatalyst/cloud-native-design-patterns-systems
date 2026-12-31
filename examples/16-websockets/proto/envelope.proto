@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package cndp.ws.v1;
+
+// Every frame on the client wire is one Envelope in a binary WebSocket frame.
+// `type` is the payload's message name (for example "Notice"); `payload` is that
+// message, serialized. Only group deliveries are numbered (seq >= 1); control
+// replies carry seq 0.
+message Envelope {
+  uint32 version = 1;
+  uint64 seq = 2;
+  string type = 3;
+  bytes payload = 4;
+}
+
+enum DeliveryMode {
+  DELIVERY_MODE_UNSPECIFIED = 0;  // treated as MUST_DELIVER
+  MUST_DELIVER = 1;
+  LIVE_FEED = 2;
+}
+
+// Client to server.
+message Hello { DeliveryMode mode = 1; }
+message Resume {
+  string session_id = 1;
+  string resume_token = 2;
+  uint64 last_acked_seq = 3;
+}
+message Subscribe { string group = 1; }
+message Unsubscribe { string group = 1; }
+message Ack { uint64 seq = 1; }
+message Ping {}
+
+// Server to client.
+message Welcome {
+  string session_id = 1;
+  string resume_token = 2;
+  string pod = 3;
+  uint32 replayed = 4;
+}
+message Pong { string pod = 1; }
+message Notice {
+  string group = 1;
+  string text = 2;
+  string origin_pod = 3;
+}
+message Error { string reason = 1; }

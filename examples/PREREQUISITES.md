@@ -142,9 +142,10 @@ sudo dnf install -y curl jq git
 ### python3
 
 The `verify.sh` scripts use `python3` to parse JSON. Fedora and RHEL ship it. Example 16
-also needs the `websockets` and `aiohttp` packages; its script installs pinned copies into a
-cached virtual environment under `~/.cache/cndp-verify` when the host Python lacks them
-(this needs `python3 -m venv` and network access on first run).
+also needs the `websockets`, `protobuf`, `grpcio-tools` and `grpcio` packages; its script
+installs pinned copies (websockets 17.4, protobuf 7.37.1, grpcio-tools 1.86.1, grpcio 1.86.1)
+into a cached virtual environment under `~/.cache/cndp-verify` and reinstalls them when a pin
+changes (this needs `python3 -m venv` and network access on first run).
 
 ### conftest 0.71.1 (required for example 12)
 

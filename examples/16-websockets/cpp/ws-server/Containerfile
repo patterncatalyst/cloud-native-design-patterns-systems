@@ -45,8 +45,10 @@ RUN python3 -m venv /opt/conan && /opt/conan/bin/pip install --no-cache-dir cona
 ENV PATH="/opt/rh/gcc-toolset-15/root/usr/bin:/opt/cmake/bin:/opt/conan/bin:${PATH}" \
     LD_LIBRARY_PATH="/opt/rh/gcc-toolset-15/root/usr/lib64"
 
-WORKDIR /src
-COPY conanfile.py conan.lock ./
+# The build context is the example root (compose passes `..`), so the shared proto/ directory
+# that the Rust edition reuses sits next to cpp/.
+WORKDIR /src/cpp/ws-server
+COPY cpp/ws-server/conanfile.py cpp/ws-server/conan.lock ./
 # The Conan home is a cache mount (profile and packages persist between builds); the
 # deployer copies the built packages next to the sources so the later layers do not need it.
 RUN --mount=type=cache,id=cndp-conan2,target=/root/.conan2,sharing=locked \
@@ -57,8 +59,10 @@ RUN --mount=type=cache,id=cndp-conan2,target=/root/.conan2,sharing=locked \
            -s build_type=Release \
            -c tools.build:jobs="$(nproc)" -c tools.cmake.cmaketoolchain:generator=Ninja
 
-COPY CMakeLists.txt ./
-COPY src/ src/
+COPY proto/ /src/proto/
+COPY cpp/ws-server/CMakeLists.txt ./
+COPY cpp/ws-server/src/ src/
+COPY cpp/ws-server/tests/ tests/
 
 RUN cmake -S . -B build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
@@ -73,7 +77,7 @@ RUN cmake -S . -B build -G Ninja \
 # ---------------------------------------------------------------------------
 FROM registry.access.redhat.com/ubi10/ubi-minimal:10.2-1791444377 AS runtime
 
-COPY --from=builder --chown=1001:0 --chmod=g=u /src/build/ws-server /usr/local/bin/ws-server
+COPY --from=builder --chown=1001:0 --chmod=g=u /src/cpp/ws-server/build/ws-server /usr/local/bin/ws-server
 # Drogon creates its upload directories under the working directory.
 WORKDIR /tmp
 USER 1001

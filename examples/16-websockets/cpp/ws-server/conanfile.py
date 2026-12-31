@@ -15,8 +15,12 @@ class Cndp16WebsocketsCppWsServerConan(ConanFile):
         "drogon/*:with_boost": False,
     }
 
+    def build_requirements(self):
+        self.tool_requires("protobuf/7.36.2")
+
     def requirements(self):
         self.requires("drogon/1.9.13")
         self.requires("redis-plus-plus/1.3.15")
+        self.requires("protobuf/7.36.2")  # newest on ConanCenter; abseil stays at the recipe's 20260107.1
         self.requires("jsoncpp/1.9.8", override=True)  # drogon pins jsoncpp 1.9.5
         self.requires("util-linux-libuuid/2.41.2", override=True)  # drogon pins util-linux-libuuid 2.39.2
