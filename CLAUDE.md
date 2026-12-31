@@ -23,8 +23,8 @@ The letters J, P, Q and S are gaps left by the split; do not reuse them.
 | Iteration | Status | Notes |
 |-----------|--------|-------|
 | R0 C++ split | done | Published 2026-12-30 as one commit; ruleset active. GC languages, Example 30 and Appendices J/P/Q/S removed; codetabs cut to C++; CI trimmed; site renamed; Example 28 Newman target ported to C++. `_plans/r0-split-plan.md` has the step table and decisions. |
-| R1 GC-prose rewrite | in progress | Conceptual mentions of the removed languages and frameworks that R0 left in place, plus a removed-stack CI guard. `_plans/r1-gc-prose-plan.md` has the rule, per-site table and step table. |
-| R1b WebSockets + protobuf | next | Example 16 sends a versioned protobuf `Envelope` in binary frames with `type` dispatch and groups (the role SignalR played), with new `verify.sh` checks; Appendix C's protobuf section grows a C++ tab. Rust maps it onto axum WebSockets + prost in R7 (no maintained SignalR server exists for Rust). |
+| R1 GC-prose rewrite | done | Conceptual mentions of the removed languages and frameworks that R0 left in place, plus a removed-stack CI guard. `_plans/r1-gc-prose-plan.md` has the rule, per-site table and step table. |
+| R1b WebSockets + protobuf | in progress | Example 16 sends a versioned protobuf `Envelope` in binary frames with `type` dispatch and groups (the role SignalR played), with new `verify.sh` checks; Appendix C's protobuf section grows a C++ tab. Rust maps it onto axum WebSockets + prost in R7 (no maintained SignalR server exists for Rust). Plan: `_plans/r1b-websockets-protobuf-plan.md`. |
 | R3+ Rust | planned | Rust pilot (01 and 05) is the go/no-go gate, then the bulk port, per `_plans/rust-plan.md` (crate stack table, iteration plan, risks). R4 adds Rust rules to lgtm-idiomatic-review in lgtm-skills before the bulk port. |
 | R8 OpenShift Local | planned | Restores Appendix S and `examples/05-event-driven/openshift/` for C++ and Rust from the original repo's commit `e1e2c9b`. Until then OpenShift rules are not carried here. |
 
@@ -232,6 +232,7 @@ is a full event-driven-microservices treatment drawn from Bellemare's
 
 - `_plans/r0-split-plan.md`: the C++ split, step table, decisions, R1 handoff.
 - `_plans/r1-gc-prose-plan.md`: the GC-prose rewrite, per-site table, removed-stack guard.
+- `_plans/r1b-websockets-protobuf-plan.md`: protobuf Envelopes, groups, ack window and resume in example 16.
 - `_plans/rust-plan.md`: Rust crate stack, iteration plan (R3 pilot to R8), risks.
 - Historical, inherited from the original six-language repo (kept for context, not current work):
   `_plans/modernization-plan.md` (pins, S0-S14 status), `_plans/examples-plan.md` (examples
