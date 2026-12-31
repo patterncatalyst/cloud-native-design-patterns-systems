@@ -1,0 +1,56 @@
+{
+ "ops": [
+  {
+   "op": "set_code",
+   "sldId": 372,
+   "lines": [
+    "// proto/envelope.proto: every client frame is one Envelope",
+    "message Envelope {",
+    "  uint32 version = 1;",
+    "  uint64 seq = 2;",
+    "  string type = 3;",
+    "  bytes payload = 4;",
+    "}",
+    "",
+    "// session_hub.cpp: the one place a frame is built",
+    "std::string encode(std::uint64_t seq, std::string_view type, std::string_view payload) {",
+    "    Envelope env;",
+    "    env.set_version(kWireVersion);",
+    "    env.set_seq(seq);",
+    "    env.set_type(std::string(type));",
+    "    env.set_payload(std::string(payload));",
+    "    return env.SerializeAsString();",
+    "}",
+    "",
+    "// main.cpp: control replies carry seq 0, always a binary frame",
+    "void reply(const WebSocketConnectionPtr& conn, const google::protobuf::Message& m) {",
+    "    conn->send(cndp::ws::encode(0, m), WebSocketMessageType::Binary);",
+    "}"
+   ]
+  },
+  {
+   "op": "replace",
+   "scope": "slide",
+   "find": "Protobuf frames are smaller and faster than JSON; the versioned envelope and seq number enable evolution and resume.",
+   "repl": "Protobuf frames are smaller and faster than JSON; the versioned envelope, the type name and the seq number carry evolution, dispatch and resume.",
+   "expect": 1,
+   "sldIds": [372]
+  },
+  {
+   "op": "replace",
+   "scope": "notes",
+   "find": "C++ server-side: keep a per-connection ring buffer of the last N frames (sized to your expected disconnect duration × message rate), discard frames older than the buffer holds.",
+   "repl": "C++ server-side: bound the unacknowledged frames per connection with an acknowledgement window (16 frames in the example). A client that lets the window fill is handled by its delivery mode: a must-deliver client is closed with 1008 and its frames are retained for resume, a live-feed client skips frames until it acknowledges again. Resume works by token: the client reconnects with its resume token and last acknowledged seq, and the server replays what it retained (10 s, 256 frames, held in pod memory, so the client returns to the same pod).",
+   "expect": 1,
+   "sldIds": [373]
+  },
+  {
+   "op": "replace",
+   "scope": "slide",
+   "find": "resume via a per-connection seq number.",
+   "repl": "resume via a resume token and the last acknowledged seq; bound unacknowledged frames per connection.",
+   "expect": 1,
+   "sldIds": [374]
+  }
+ ]
+}
