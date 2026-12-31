@@ -15,9 +15,8 @@ request the platform is built around.
 
 ## A WebSocket endpoint and the problem hiding in it
 
-Each of these is a perfectly ordinary WebSocket endpoint. Look at its connection
-registry: it's **per-pod, not shared.** That single fact is the entire
-scaling problem.
+This is an ordinary WebSocket endpoint. Look at its connection registry: it's
+**per-pod, not shared.** That single fact is the entire scaling problem.
 
 {% include codetabs.html langs="C++" %}
 
@@ -26,18 +25,21 @@ scaling problem.
 class OrderWs : public drogon::WebSocketController<OrderWs> {
  public:
   WS_PATH_LIST_BEGIN
-    WS_PATH_ADD("/ws/{user_id}");
+    WS_PATH_ADD("/ws", drogon::Get);
   WS_PATH_LIST_END
   void handleNewConnection(const HttpRequestPtr& req,
                            const WebSocketConnectionPtr& conn) override {
     std::lock_guard lk{mu_};
-    clients_[req->getParameter("user_id")] = conn;  // THIS pod owns it — not shared!
+    clients_[req->getHeader("X-Client-Id")] = conn;  // THIS pod owns it — not shared!
   }
  private:
   std::mutex mu_;
   std::unordered_map<std::string, WebSocketConnectionPtr> clients_;
 };
 ```
+
+Drogon WebSocket routes take no path parameters, so the example's pre-routing advice rewrites
+`/ws/<id>` to `/ws` and passes the id in the `X-Client-Id` header.
 
 ## Why WebSockets fight Kubernetes scaling
 
@@ -120,6 +122,10 @@ message Envelope {
 }
 
 enum DeliveryMode {
+  DELIVERY_MODE_UNSPECIFIED = 0;  // treated as MUST_DELIVER
+  MUST_DELIVER = 1;
+  LIVE_FEED = 2;
+}
 ```
 
 {% include excalidraw.html
@@ -202,9 +208,9 @@ message Notice {
 }
 ```
 
-`POST /send` publishes one message to the backplane, which carries it to the pods that hold
-members of the group. Every pod delivers from its own subscription, the sender's pod
-included, so a delivery takes the same path whichever pod received the request.
+`POST /send` publishes one `Fanout` to the Redis channel `ws:fanout`. Every pod is subscribed
+and delivers it to its own members of the group, the sender's pod included, so a delivery takes
+the same path whichever pod received the request.
 
 ### Resuming a session
 
@@ -217,12 +223,12 @@ keeping up to 256 frames. A reconnecting client sends `Resume` with its session 
 token, and the last `seq` it acknowledged. The server drops everything up to that `seq`
 and replays the rest, in order, before any new delivery. It refuses the resume with an
 `Error` and a close of 1008 when the token is wrong, the session has expired, more than
-256 frames arrived while the client was away, or the client's `seq` is older than the
-oldest retained frame.
+256 frames arrived while the client was away, the client's `seq` is older than the
+oldest retained frame, or the client's `seq` is ahead of the last frame sent.
 
 The example keeps the window in the memory of one pod, so a resume goes back to the pod
 that holds the session. Keeping the retained frames in a Redis stream keyed by `seq`
-extends resume to any pod, which is what the failover described next relies on. A
+extends resume to any pod, which is what failover relies on. A
 live-feed session is discarded on disconnect.
 
 ## Failover without interruption
@@ -258,7 +264,7 @@ so performance work is mostly about keeping the *per-message* cost low and the
 |---|---|
 | **Binary protobuf frames** | fewer bytes and a cheaper parse than JSON text on every hot message |
 | **One upgrade, then raw frames** | no per-message HTTP request/response or header overhead: the handshake is paid once |
-| **Bounded unacknowledged frames per connection (backpressure)** | a slow consumer cannot grow memory without limit; skip the update or close the connection rather than OOM |
+| **Bounded unacknowledged frames per connection (backpressure)** | a slow consumer cannot grow the window without limit; skip the update or close the connection rather than OOM |
 | **Coalesce small messages** | batch a burst into one frame to cut syscalls and framing overhead |
 | **Tuned heartbeats** | ping often enough to detect a dead link in seconds, rarely enough not to wake every idle connection constantly |
 | **Per-pod connection caps** | memory-per-connection × cap sizes the pod; scale and trigger on connection count, not CPU |
@@ -309,12 +315,18 @@ void SessionHub::push(Session& s, const Fanout& f, Clock::time_point now, std::v
 }
 ```
 
+{% include excalidraw.html
+   file="16-ws-ack-window"
+   alt="Diagram of the ack window for one client: frames with seq 1 to 16 are in flight and none is acked, so the window is full. When the next update needs a slot, a must-deliver session is closed with 1008 and its frames are retained for resume, while a live-feed session skips the update without assigning a seq."
+   caption="Figure C.6: The ack window. When 16 frames are unacked and another update arrives, a must-deliver session closes with 1008 and keeps its frames for resume. A live-feed session skips the update and takes no seq." %}
+
 A must-deliver session at its limit keeps the new frame, is closed with 1008, and detaches;
 the client resumes and receives it back. A live-feed session skips the update and counts it
 in `skipped`. The skipped update takes no `seq`, so the client sees no gap. `Ack` removes
 every frame up to its `seq` from the window and frees slots for the next deliveries.
 The `/send` endpoint caps a message at 4 KiB, so the retained frames are bounded in bytes as
-well as in count.
+well as in count. Group deliveries are bounded by the window and the retained frames; control
+replies such as `Pong` and `Error`, and the replay after a resume, sit outside the window.
 
 ## A cloud-native WebSocket checklist
 
@@ -366,8 +378,3 @@ builds from and runs 20 checks against the running stack:
 To drive it by hand, `curl -X POST 'localhost:8082/send?group=order-99&message=shipped'`
 publishes through `ws-pod-2`, and `curl localhost:8081/info` lists the sessions on
 `ws-pod-1` with their groups, unacknowledged frames, and skipped updates.
-
-{% include excalidraw.html
-   file="16-ws-ack-window"
-   alt="Diagram of the ack window for one client: frames with seq 1 to 16 are in flight and none is acked, so the window is full. When the next update needs a slot, a must-deliver session is closed with 1008 and its frames are retained for resume, while a live-feed session skips the update without assigning a seq."
-   caption="Figure C.6: The ack window. When 16 frames are unacked, a must-deliver session closes with 1008 and keeps its frames for resume (10 s, 256 frames). A live-feed session skips the update and takes no seq." %}
