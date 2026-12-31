@@ -33,7 +33,7 @@ Site title suggestion: *Designing Cloud-Native APIs in C++ and Rust*.
 | Example dirs | 21 (`01`-`30`); 18 have all six languages | 09, 28 have no language dirs; `30-blazor-signalr` is .NET-only |
 | C++ example services | 23 Drogon services across 18 examples | move to Part B |
 | Chapters / appendices | 33 pages in `_docs/` | 31 mention .NET; 3 are .NET-only (23 toolkit, 29 .NET on Linux, 30 Blazor/SignalR) |
-| Code tabs | 58 groups over 25 pages (R1b restores a 59th), via `_includes/codetabs.html` | Part A drops the C++ tab, Part B keeps C++ and adds Rust |
+| Code tabs | 59 groups over 25 pages, via `_includes/codetabs.html` | Part A drops the C++ tab, Part B keeps C++ and adds Rust |
 | Decks | 6 language decks + 2 policy decks | Part A drops `Designing-Cloud-Native-APIs-Cpp.pptx`; Part B keeps C++, adds Rust, keeps the 2 policy decks |
 | CI | `examples.yml` jobs `jvm`, `dotnet`, `go`, `python`, `cpp`, `compose`, `scripts`, `k8s` | each repo drops the other side's jobs |
 | Pages that mention GC/JVM/virtual threads | 03, 05, 06, 12, 19, 21, 24, glossary, 31 (and the .NET-only 23, 29) | Part B rewrites those passages around ownership and explicit lifetimes |
@@ -69,7 +69,7 @@ Downloads are 90-day "recent" figures. Local toolchain: rustc/cargo 1.100.1.
 | Retry (26) | **backon** or tower `retry` | 1.7.1 | 61M | none | backon for client calls, tower for middleware |
 | Rate limit (26) | **governor** | 0.10.4 | 26M | tower `RateLimit` | GCRA, the common choice |
 | Circuit breaker (26) | **hand-written** | n/a | n/a | tower-resilience (19k), failsafe (stale 2024) | no widely adopted crate; writing it is good teaching, same as C++ |
-| WebSockets (16) | axum `ws` (tungstenite underneath) | 0.8.9 | n/a | tokio-tungstenite 0.30 | stays inside axum |
+| WebSockets (16) | axum `ws` (tungstenite underneath) + **prost** / prost-build from `examples/16-websockets/proto/` | 0.8.9 / 0.14.6 | n/a | tokio-tungstenite 0.30 | stays inside axum; binary protobuf Envelope contract, groups, ack window and same-pod resume as in the C++ server |
 | Graceful shutdown (21) | tokio `signal` + axum `with_graceful_shutdown` + tokio-util `CancellationToken` | 0.7.20 | 323M | none | idiomatic |
 | Feature flags (27) | **open-feature** + **open-feature-flagd** | 0.3.0 / 0.4.0 | 2.0M / 70k | flagd OFREP over reqwest | weakest dependency in the stack; pilot both, fall back to OFREP HTTP if the provider lags flagd |
 | UUIDs | **uuid** | 1.30.0 | 349M | none | standard |

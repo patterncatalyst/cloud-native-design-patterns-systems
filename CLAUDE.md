@@ -137,7 +137,7 @@ entries the current policy just wrote.
   - Locks are regenerated with `conan lock create --update` (no lockfile in) so transitive packages take
     the newest ConanCenter version; stale transitive pins are lifted with `override=True` in the
     conanfile (fmt, lz4, util-linux-libuuid, jsoncpp). Held back: abseil 20260107.1 (protobuf 6.33.5),
-    protobuf 6.33.5 (grpc is below 7), opentelemetry-proto 1.7.0 (opentelemetry-cpp), taocpp-pegtl 3.2.8
+    protobuf 6.33.5 (grpc is below 7; example 16 has no gRPC and takes protobuf 7.36.2, the ConanCenter newest, upstream 7.37.1, with abseil 20260107.1 capped by the protobuf recipe), opentelemetry-proto 1.7.0 (opentelemetry-cpp), taocpp-pegtl 3.2.8
     (cppgraphqlgen needs 3.x), lua 5.4.8 (sol2), openssl 3.6.x (drogon needs <4), and, with ConanCenter behind
     upstream, librdkafka 2.14.2 (2.16.0), opentelemetry-cpp 1.26.0 (1.29.0), drogon 1.9.13 (1.9.14) and trantor
     1.5.28 (1.5.29). Last checked 2026-10-15: libcurl moved to 8.23.0; nothing else in range changed.

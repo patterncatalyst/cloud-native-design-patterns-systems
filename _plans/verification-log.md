@@ -7,6 +7,9 @@ Every record below is historical, inherited from the original six-language repo
 results describe that book. This edition is C++ only. C++ results for it are recorded
 from R0 V1 onward, in new entries above this note. History below is kept, not edited.
 
+## R1b: 16-appendix-c-websockets.md (C++ edition)
+verified; examples/16-websockets/ passes 20/20 checks with C++ on Docker Engine (2026-12-31, three back-to-back runs; session_hub unit test 100% in the image build) (binary protobuf Envelope frames, type dispatch, cross-pod groups over Redis, 16-frame acknowledgement window with 1008 close or live-feed skip, same-pod resume by token within 10 s).
+
 Per-chapter verification-status footers moved here from the chapter bodies. The
 reader-facing chapters now carry a `## Build, run, observe` section (the former
 "Cross-check it yourself" section, with the example's verify command) instead;
