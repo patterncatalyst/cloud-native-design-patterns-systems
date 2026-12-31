@@ -58,6 +58,8 @@ Recent repairs (`Designing-Cloud-Native-APIs-Cpp.fixN.json`):
   slide 374 bounds unacknowledged frames per connection.
 - `fix14`: validation repairs. The subtitle of slide 372 names the roles of the envelope, `type`
   and `seq` in plain words, and the notes of slide 373 lose two em dashes.
+- `fix15`: the subtitle of slide 372 credits protobuf for the small frames and keeps `type`
+  for dispatch and `seq` for resume.
 
 Run the tools from the repository root. `deck_edit.py` and `deck_fit.py` need
 python-pptx 1.0.2 (lxml comes with it); the figure renders use cairosvg 2.9.1; keep them

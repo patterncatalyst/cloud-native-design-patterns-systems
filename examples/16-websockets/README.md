@@ -53,7 +53,7 @@ close with 1008. Tokens travel in a frame, never in the URL, so they stay out of
 |--------------|----------------|
 | `Hello{mode}` | `Welcome{session_id, resume_token, pod}`. `mode` is `MUST_DELIVER` (the default) or `LIVE_FEED` |
 | `Resume{session_id, resume_token, last_acked_seq}` | `Welcome{..., replayed}`, then every retained frame after `last_acked_seq` |
-| `Subscribe{group}`, `Unsubscribe{group}` | nothing, or `Error` for an empty, reserved or oversized name (the `client:` groups are reserved) or for too many groups |
+| `Subscribe{group}`, `Unsubscribe{group}` | nothing, or `Error` for an empty, reserved or oversized name (the `client:` groups are reserved), and for `Subscribe` past 64 groups |
 | `Ack{seq}` | nothing; frees the window up to and including `seq` |
 | `Ping{}` | `Pong{pod}` |
 | any other type | `Error{reason}` |
@@ -78,8 +78,8 @@ expired, more than `RETAIN_FRAMES` frames arrived while detached, `last_acked_se
 the oldest retained frame, or `last_acked_seq` is ahead of the last frame sent. The window lives in the memory of the pod that holds the session, so
 resume goes back to the same pod.
 
-Control replies (`Pong`, `Error`) and the replay after a resume are not counted in the window. A
-resume after a long absence can replay up to `RETAIN_FRAMES` frames at once, and the next delivery
+Control replies (`Pong`, `Error`) are not counted in the window, and the replay after a resume is
+sent in full whatever the window size. A resume after a long absence can replay up to `RETAIN_FRAMES` frames at once, and the next delivery
 closes the session again unless the client acks the replay promptly. A client waits for `Welcome`
 before it sends other frames: `Welcome` and the replay are queued on the event loop while replies
 are written directly, so a pipelined `Ping` can be answered first.

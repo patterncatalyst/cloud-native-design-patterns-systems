@@ -1748,7 +1748,7 @@ void reply(const WebSocketConnectionPtr& conn, const google::protobuf::Message& 
 }
 ```
 
-The versioned envelope makes frames small and evolvable; type drives dispatch and seq drives resume.
+Protobuf keeps frames small; type drives dispatch and seq drives resume.
 
 p. 99
 

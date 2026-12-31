@@ -27,10 +27,11 @@ class OrderWs : public drogon::WebSocketController<OrderWs> {
   WS_PATH_LIST_BEGIN
     WS_PATH_ADD("/ws", drogon::Get);
   WS_PATH_LIST_END
+  // handleNewMessage and handleConnectionClosed omitted
   void handleNewConnection(const HttpRequestPtr& req,
                            const WebSocketConnectionPtr& conn) override {
     std::lock_guard lk{mu_};
-    clients_[req->getHeader("X-Client-Id")] = conn;  // THIS pod owns it — not shared!
+    clients_[req->getHeader("X-Client-Id")] = conn;  // THIS pod owns it; not shared!
   }
  private:
   std::mutex mu_;
@@ -38,7 +39,7 @@ class OrderWs : public drogon::WebSocketController<OrderWs> {
 };
 ```
 
-Drogon WebSocket routes take no path parameters, so the example's pre-routing advice rewrites
+Drogon WebSocket routes do not bind `{name}` path parameters, so the example's pre-routing advice rewrites
 `/ws/<id>` to `/ws` and passes the id in the `X-Client-Id` header.
 
 ## Why WebSockets fight Kubernetes scaling
@@ -325,11 +326,14 @@ the client resumes and receives it back. A live-feed session skips the update an
 in `skipped`. The skipped update takes no `seq`, so the client sees no gap. `Ack` removes
 every frame up to its `seq` from the window and frees slots for the next deliveries.
 The `/send` endpoint caps a message at 4 KiB, so the retained frames are bounded in bytes as
-well as in count. Group deliveries are bounded by the window and the retained frames; control
-replies such as `Pong` and `Error`, and the replay after a resume, sit outside the window.
+well as in count. Group deliveries are bounded by the window and the retained frames. Control replies such as
+`Pong` and `Error` are not counted in the window, and the replay after a resume is sent in full,
+bounded only by the retained frames.
 
 ## A cloud-native WebSocket checklist
 
+- **Authenticate on connect**: verify the client's identity during the upgrade, before it
+  joins any group.
 - **Externalise fan-out** to a backplane (Redis or Kafka); never assume one pod
   holds the client.
 - **Scale and trigger on connection count and memory, not CPU**, and set realistic

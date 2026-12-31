@@ -1,0 +1,14 @@
+{
+  "ops": [
+    {
+      "op": "replace",
+      "scope": "slide",
+      "find": "The versioned envelope makes frames small and evolvable; type drives dispatch and seq drives resume.",
+      "repl": "Protobuf keeps frames small; type drives dispatch and seq drives resume.",
+      "expect": 1,
+      "sldIds": [
+        372
+      ]
+    }
+  ]
+}
