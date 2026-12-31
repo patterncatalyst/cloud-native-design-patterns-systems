@@ -49,6 +49,18 @@ Rules for an edit:
   render every changed slide with the brand fonts installed
   (`sudo dnf install -y redhat-text-fonts redhat-display-fonts overpass-fonts`).
 
+Recent repairs (`Designing-Cloud-Native-APIs-Cpp.fixN.json`):
+
+- `fix13`: Appendix C matches example 16 after its protobuf rewrite. Slide 372 shows the
+  `Envelope` from `examples/16-websockets/proto/envelope.proto` (version 1, seq 2, type 3,
+  payload 4) with the example's `encode` and `reply`; the notes of slide 373 describe the
+  acknowledgement window, retention for resume and resume by token; the checklist bullet on
+  slide 374 bounds unacknowledged frames per connection.
+- `fix14`: validation repairs. The subtitle of slide 372 names the roles of the envelope, `type`
+  and `seq` in plain words, and the notes of slide 373 lose two em dashes.
+- `fix15`: the subtitle of slide 372 credits protobuf for the small frames and keeps `type`
+  for dispatch and `seq` for resume.
+
 Run the tools from the repository root. `deck_edit.py` and `deck_fit.py` need
 python-pptx 1.0.2 (lxml comes with it); the figure renders use cairosvg 2.9.1; keep them
 in a virtual environment, never global. `deck_text.py` runs with the system Python.

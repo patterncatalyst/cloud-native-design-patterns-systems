@@ -1724,30 +1724,31 @@ p. 98
 [chip] protobuf + c++
 
 ```protobuf+c++
-// envelope.proto — version the message, not the URL
+// proto/envelope.proto: every client frame is one Envelope
 message Envelope {
-  uint32 version = 1;        // bump for incompatible payload changes
-  string type    = 2;        // "order.updated", "ping", ...
-  bytes  payload = 3;        // protobuf-encoded body for `type`
-  uint64 seq     = 4;        // monotonic per-connection — drives resume
+  uint32 version = 1;
+  uint64 seq = 2;
+  string type = 3;
+  bytes payload = 4;
 }
 
-// Server: send compact binary frames instead of JSON text
-void send_order_update(WebSocketConnectionPtr conn,
-                       const Order& order, uint64_t seq) {
-  Envelope env;
-  env.set_version(2);
-  env.set_type("order.updated");
-  env.set_payload(order.SerializeAsString());
-  env.set_seq(seq);
-  conn->send(env.SerializeAsString(),
-             WebSocketMessageType::Binary);    // binary, not text
+// session_hub.cpp: the one place a frame is built
+std::string encode(std::uint64_t seq, std::string_view type, std::string_view payload) {
+    Envelope env;
+    env.set_version(kWireVersion);
+    env.set_seq(seq);
+    env.set_type(std::string(type));
+    env.set_payload(std::string(payload));
+    return env.SerializeAsString();
 }
-// Client checks env.version on each frame; unknown major →
-// reconnect and renegotiate. seq drives resume after a drop.
+
+// main.cpp: control replies carry seq 0, always a binary frame
+void reply(const WebSocketConnectionPtr& conn, const google::protobuf::Message& m) {
+    conn->send(cndp::ws::encode(0, m), WebSocketMessageType::Binary);
+}
 ```
 
-Protobuf frames are smaller and faster than JSON; the versioned envelope and seq number enable evolution and resume.
+Protobuf keeps frames small; type drives dispatch and seq drives resume.
 
 p. 99
 
@@ -1759,14 +1760,14 @@ Heartbeats detect dead links; the client reconnects with backoff and resumes fro
 
 p. 100
 
-> WebSocket connections die — TCP RST, NAT timeout, pod restart, network glitch. The client side must reconnect; the question is what state survives across the gap. Heartbeats (ping/pong) detect dead links well before TCP-level timeouts. The seq number from the envelope is what enables resume — the client sends 'last seq I saw' on reconnect; the server replays from there. C++ server-side: keep a per-connection ring buffer of the last N frames (sized to your expected disconnect duration × message rate), discard frames older than the buffer holds. Give each connection its own PMR arena (the per-request arena of cpp-statelessness Doc 03, applied to a connection's lifetime) so its allocations are released on disconnect. Backoff with jitter is the client's job: exponential backoff capped at 30s, plus 0-1s random jitter to avoid thundering herd on server recovery.
+> WebSocket connections die from a TCP RST, a NAT timeout, a pod restart or a network glitch. The client side must reconnect; the question is what state survives across the gap. Heartbeats (ping/pong) detect dead links well before TCP-level timeouts. The seq number from the envelope is what enables resume: the client sends 'last seq I saw' on reconnect; the server replays from there. C++ server-side: bound the unacknowledged frames per connection with an acknowledgement window (16 frames in the example). A client that lets the window fill is handled by its delivery mode: a must-deliver client is closed with 1008 and its frames are retained for resume, a live-feed client skips frames until it acknowledges again. Resume works by token: the client reconnects with its resume token and last acknowledged seq, and the server replays what it retained (10 s, 256 frames, held in pod memory, so the client returns to the same pod). Give each connection its own PMR arena (the per-request arena of cpp-statelessness Doc 03, applied to a connection's lifetime) so its allocations are released on disconnect. Backoff with jitter is the client's job: exponential backoff capped at 30s, plus 0-1s random jitter to avoid thundering herd on server recovery.
 
 ## [119] APPENDIX C · WEBSOCKETS · A cloud-native WebSocket checklist (sldId 374)
 
 - Externalize fan-out to a backplane (Redis via sw/redis++ or Kafka via rdkafka++); never assume one pod holds the client.
 - Scale and trigger on connection count and memory, not CPU; set realistic per-pod connection caps (50k is reachable for a C++ pod; tune to your messages/sec).
 - Drain gracefully on shutdown: stop accepting (std::stop_token blocks new), signal clients to reconnect, let exponential backoff + jitter spread the herd.
-- Heartbeat to detect dead links; reconnect with exponential backoff + jitter; resume via a per-connection seq number.
+- Heartbeat to detect dead links; reconnect with exponential backoff + jitter; resume via a resume token and the last acknowledged seq; bound unacknowledged frames per connection.
 - Use binary frames with a versioned envelope; authenticate on connect (sidecar JWT or per-connection token) and re-check on resume.
 - Per-connection state in a PMR arena (the cpp-statelessness Doc 03 pattern): arena destructs on disconnect, no leaks across long-lived connections.
 

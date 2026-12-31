@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package cndp.ws.v1;
+
+// Pod-to-pod message published on the Redis channel ws:fanout. It stays apart from the
+// client wire: the receiving pod wraps `payload` in an Envelope per subscribed session.
+message Fanout {
+  string group = 1;
+  string type = 2;
+  bytes payload = 3;
+  string origin_pod = 4;
+}

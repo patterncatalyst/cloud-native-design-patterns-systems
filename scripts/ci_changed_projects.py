@@ -217,12 +217,18 @@ def to_json(sel: dict[str, set[str]]) -> dict[str, str]:
 def cpp_context(directory: str) -> str:
     """Docker build context for a cpp project dir.
 
-    Most Containerfiles use the service directory itself; those in a multi-service
-    example copy `<service>/conanfile.py` and `proto/`, so their context is the
-    parent (cpp/) directory, as in the example's compose.yaml."""
+    Most Containerfiles use the service directory itself. A multi-service example
+    whose Containerfile copies `<service>/conanfile.py` and `proto/` uses the parent
+    (cpp/) directory, as in the example's compose.yaml. A Containerfile that copies
+    from `<lang>/<service>/` (e.g. `COPY cpp/ws-server/conanfile.py`) needs files
+    outside the language directory, such as a shared `<example>/proto/`, so its
+    context is the example root (two levels above the project)."""
     d = Path(directory)
     text = (ROOT / d / "Containerfile").read_text()
-    if re.search(rf"^COPY\s+(?:--\S+\s+)*{re.escape(d.name)}/", text, re.M):
+    copy = r"^COPY\s+(?:--\S+\s+)*"
+    if re.search(rf"{copy}{re.escape(d.parent.name)}/{re.escape(d.name)}/", text, re.M):
+        return str(d.parent.parent)
+    if re.search(rf"{copy}{re.escape(d.name)}/", text, re.M):
         return str(d.parent)
     return str(d)
 

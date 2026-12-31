@@ -1,0 +1,34 @@
+{
+  "ops": [
+    {
+      "op": "replace",
+      "scope": "slide",
+      "find": "Protobuf frames are smaller and faster than JSON; the versioned envelope, the type name and the seq number carry evolution, dispatch and resume.",
+      "repl": "The versioned envelope makes frames small and evolvable; type drives dispatch and seq drives resume.",
+      "expect": 1,
+      "sldIds": [
+        372
+      ]
+    },
+    {
+      "op": "replace",
+      "scope": "notes",
+      "find": "WebSocket connections die \u2014 TCP RST, NAT timeout, pod restart, network glitch.",
+      "repl": "WebSocket connections die from a TCP RST, a NAT timeout, a pod restart or a network glitch.",
+      "expect": 1,
+      "sldIds": [
+        373
+      ]
+    },
+    {
+      "op": "replace",
+      "scope": "notes",
+      "find": "is what enables resume \u2014 the client sends",
+      "repl": "is what enables resume: the client sends",
+      "expect": 1,
+      "sldIds": [
+        373
+      ]
+    }
+  ]
+}

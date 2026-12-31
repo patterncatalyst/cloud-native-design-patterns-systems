@@ -15,9 +15,8 @@ request the platform is built around.
 
 ## A WebSocket endpoint and the problem hiding in it
 
-Each of these is a perfectly ordinary WebSocket endpoint. Look at the connection
-registry in every one: it's **per-pod, not shared.** That single fact is the entire
-scaling problem.
+This is an ordinary WebSocket endpoint. Look at its connection registry: it's
+**per-pod, not shared.** That single fact is the entire scaling problem.
 
 {% include codetabs.html langs="C++" %}
 
@@ -26,18 +25,22 @@ scaling problem.
 class OrderWs : public drogon::WebSocketController<OrderWs> {
  public:
   WS_PATH_LIST_BEGIN
-    WS_PATH_ADD("/ws/{user_id}");
+    WS_PATH_ADD("/ws", drogon::Get);
   WS_PATH_LIST_END
+  // handleNewMessage and handleConnectionClosed omitted
   void handleNewConnection(const HttpRequestPtr& req,
                            const WebSocketConnectionPtr& conn) override {
     std::lock_guard lk{mu_};
-    clients_[req->getParameter("user_id")] = conn;  // THIS pod owns it — not shared!
+    clients_[req->getHeader("X-Client-Id")] = conn;  // THIS pod owns it; not shared!
   }
  private:
   std::mutex mu_;
   std::unordered_map<std::string, WebSocketConnectionPtr> clients_;
 };
 ```
+
+Drogon WebSocket routes do not bind `{name}` path parameters, so the example's pre-routing advice rewrites
+`/ws/<id>` to `/ws` and passes the id in the `X-Client-Id` header.
 
 ## Why WebSockets fight Kubernetes scaling
 
@@ -104,68 +107,130 @@ a `type` discriminator, and the actual event as nested `payload` bytes. It is se
 as a WebSocket *binary* frame, not a text frame.
 
 ```proto
-// envelope.proto — one versioned wrapper for every WebSocket message
+syntax = "proto3";
+
+package cndp.ws.v1;
+
+// Every frame on the client wire is one Envelope in a binary WebSocket frame.
+// `type` is the payload's message name (for example "Notice"); `payload` is that
+// message, serialized. Only group deliveries are numbered (seq >= 1); control
+// replies carry seq 0.
 message Envelope {
-  uint32 version = 1;   // bump for an incompatible payload change
-  uint64 seq     = 2;   // per-connection monotonic counter — drives resume
-  string type    = 3;   // payload discriminator, e.g. "OrderPlaced"
-  bytes  payload = 4;   // a nested protobuf message, already serialised
+  uint32 version = 1;
+  uint64 seq = 2;
+  string type = 3;
+  bytes payload = 4;
+}
+
+enum DeliveryMode {
+  DELIVERY_MODE_UNSPECIFIED = 0;  // treated as MUST_DELIVER
+  MUST_DELIVER = 1;
+  LIVE_FEED = 2;
 }
 ```
 
 {% include excalidraw.html
    file="16-ws-protobuf-envelope"
-   alt="A producer encodes to bytes; the bytes travel inside a WebSocket binary frame (opcode 0x2) made of four fields: version (uint32 = 2), seq (uint64 = 1043), type (the string OrderPlaced), and payload (protobuf bytes, highlighted); a consumer decodes and dispatches. The envelope is versioned by field number like gRPC: add fields, never renumber."
+   alt="A producer encodes to bytes; the bytes travel inside a WebSocket binary frame (opcode 0x2) made of four fields: version (uint32 = 1), seq (uint64 = 1043), type (the string OrderPlaced), and payload (protobuf bytes, highlighted); a consumer decodes and dispatches. The envelope is versioned by field number like gRPC: add fields, never renumber."
    caption="Figure C.4: A versioned protobuf Envelope carried in one binary WebSocket frame" %}
 
 The wins are the same three gRPC gets from protobuf: the frame is **smaller** (no
 field names on the wire), **cheaper to parse** than re-parsing JSON on every hot
 message, and **versioned by field number**: add a field, never renumber, exactly as
-in **Appendix B**. Encoding and sending the envelope looks like this in C++;
-the receive side is the mirror image: read the binary frame, parse the `Envelope`,
-and dispatch on `type`.
+in **Appendix B**. `encode` builds the Envelope, stamps it with wire version 1, and
+`reply` writes it as one binary frame. `type` carries the payload's protobuf message name,
+so the sender never keeps a separate list of strings.
 
 {% include codetabs.html langs="C++" %}
 
 ```cpp
-// Drogon — send a protobuf Envelope as a binary frame
-void push(const WebSocketConnectionPtr& conn, uint64_t seq,
-          const OrderPlaced& event) {
-  Envelope env;
-  env.set_version(2); env.set_seq(seq); env.set_type("OrderPlaced");
-  env.set_payload(event.SerializeAsString());         // nested protobuf
-  conn->send(env.SerializeAsString(),
-             WebSocketMessageType::Binary);            // one binary frame
+// Encode one Envelope; reply() sends it as a binary frame
+std::string encode(std::uint64_t seq, std::string_view type, std::string_view payload) {
+    Envelope env;
+    env.set_version(kWireVersion);
+    env.set_seq(seq);
+    env.set_type(std::string(type));
+    env.set_payload(std::string(payload));
+    return env.SerializeAsString();
+}
+void reply(const WebSocketConnectionPtr& conn, const google::protobuf::Message& m) {
+    conn->send(cndp::ws::encode(0, m), WebSocketMessageType::Binary);
 }
 ```
 
 ### Receiving and dispatching the envelope
 
-The send side is half the story. The receive side is the mirror: read the
-binary frame, parse the `Envelope`, and dispatch on `type`. The structure is
-always the same: read binary, deserialize, switch.
+The receive side parses the `Envelope`, checks its version, and looks `type` up in a
+registry of handlers. Each handler is wrapped by `typed<M>`, which parses the payload as
+its message type and answers a malformed payload with an `Error`. An unknown type or a
+version other than 1 also gets an `Error`, and the connection stays open. The server
+speaks binary only: a text frame closes the connection with code 1003.
 
 {% include codetabs.html langs="C++" %}
 
 ```cpp
-// Drogon — receive and dispatch a protobuf Envelope from a binary frame
-void handleNewMessage(const WebSocketConnectionPtr& conn,
-                      std::string&& message,
-                      const WebSocketMessageType& type) override {
-  if (type != WebSocketMessageType::Binary) return;
-  Envelope env;
-  env.ParseFromString(message);
-  if (env.type() == "OrderPlaced") {
-    OrderPlaced event;
-    event.ParseFromString(env.payload());
-    handle_order_placed(env.seq(), event);
-  } else if (env.type() == "OrderCancelled") {
-    OrderCancelled event;
-    event.ParseFromString(env.payload());
-    handle_order_cancelled(env.seq(), event);
-  }
+// A registry entry: the handler, and whether the session must be open first
+struct Entry {
+    bool needs_session;
+    Handler run;
+};
+
+// Ping's handler, as registered
+    t[name_of<Ping>()] = {true, typed<Ping>([](Conn&, const WebSocketConnectionPtr& conn, const Ping&) {
+        Pong pong;
+        pong.set_pod(g_rt->hub.pod());
+        reply(conn, pong);
+    })};
+
+// Look up the type and run the handler
+        const auto& table = registry();
+        const auto it = table.find(env.type());
+        if (it == table.end()) {
+            reply_error(conn, "unknown type " + env.type());
+            return;
+        }
+        it->second.run(*ctx, conn, env);
+```
+
+### Groups
+
+A session joins groups with `Subscribe` and leaves them with `Unsubscribe`. Every session
+also joins the group `client:<id>` on its own, so a message to one client is a message to a
+group of one, and the server has a single fan-out path. A delivery to a group is one
+`Notice`:
+
+```proto
+message Subscribe { string group = 1; }
+message Unsubscribe { string group = 1; }
+message Notice {
+  string group = 1;
+  string text = 2;
+  string origin_pod = 3;
 }
 ```
+
+`POST /send` publishes one `Fanout` to the Redis channel `ws:fanout`. Every pod is subscribed
+and delivers it to its own members of the group, the sender's pod included, so a delivery takes
+the same path whichever pod received the request.
+
+### Resuming a session
+
+The first frame on a new connection is either `Hello`, which opens a session, or `Resume`,
+which reattaches to one. `Welcome` answers both, carrying the session id and a resume
+token. The token travels in a frame, never in the URL, so it stays out of access logs.
+
+When a must-deliver connection drops, the session stays in pod memory for 10 seconds,
+keeping up to 256 frames. A reconnecting client sends `Resume` with its session id, the
+token, and the last `seq` it acknowledged. The server drops everything up to that `seq`
+and replays the rest, in order, before any new delivery. It refuses the resume with an
+`Error` and a close of 1008 when the token is wrong, the session has expired, more than
+256 frames arrived while the client was away, the client's `seq` is older than the
+oldest retained frame, or the client's `seq` is ahead of the last frame sent.
+
+The example keeps the window in the memory of one pod, so a resume goes back to the pod
+that holds the session. Keeping the retained frames in a Redis stream keyed by `seq`
+extends resume to any pod, which is what failover relies on. A
+live-feed session is discarded on disconnect.
 
 ## Failover without interruption
 
@@ -185,8 +250,10 @@ the missed range. The user sees a brief reconnect, not a lost stream.
 The one requirement is that the missed range be *reconstructable* from somewhere the
 new pod can reach. A Kafka backplane with retention provides this directly: the new pod
 seeks to `seq + 1` and replays. With Redis pub/sub, which has no history, pair it with
-a short server-side ring buffer (or a Redis stream) keyed by sequence so the gap can
-be re-sent. Either way the contract is at-least-once, deduplicated by `seq`.
+a short server-side window (or a Redis stream) keyed by sequence so the gap can
+be re-sent. The retained window in "Resuming a session" is that structure held in one
+pod's memory; a Redis stream makes it reachable from every pod. Either way the contract is
+at-least-once, deduplicated by `seq`.
 
 ## Performance
 
@@ -198,7 +265,7 @@ so performance work is mostly about keeping the *per-message* cost low and the
 |---|---|
 | **Binary protobuf frames** | fewer bytes and a cheaper parse than JSON text on every hot message |
 | **One upgrade, then raw frames** | no per-message HTTP request/response or header overhead: the handshake is paid once |
-| **Bounded send buffers (backpressure)** | a slow consumer slows the producer instead of growing memory without limit; drop or disconnect rather than OOM |
+| **Bounded unacknowledged frames per connection (backpressure)** | a slow consumer cannot grow the window without limit; skip the update or close the connection rather than OOM |
 | **Coalesce small messages** | batch a burst into one frame to cut syscalls and framing overhead |
 | **Tuned heartbeats** | ping often enough to detect a dead link in seconds, rarely enough not to wake every idle connection constantly |
 | **Per-pod connection caps** | memory-per-connection × cap sizes the pod; scale and trigger on connection count, not CPU |
@@ -209,7 +276,7 @@ HPA reason about a pod, and binary framing is what keeps the backplane cheap.
 
 ## Backpressure in practice
 
-The performance table lists bounded send buffers as a lever; here is what that looks
+The performance table lists bounding unacknowledged frames as a lever; here is what that looks
 like with Drogon. `WebSocketConnection::send` never blocks: it queues whatever the socket does not take
 at once in the connection's output buffer, and that buffer has no limit. A client that reads slower
 than the server writes therefore grows the buffer until the pod runs out of memory, and
@@ -222,13 +289,51 @@ number leaves the window. When the window is full, the policy depends on the fee
 stuck and a reconnect with resume replays what it missed. A **live feed** such as a
 dashboard skips the new update, because the next update replaces the stale one anyway.
 
-The example's per-connection buffer today keeps the last 100 frames it sent, numbered by
-`seq`, as the start of a resume window. It does not replay them yet (the state is
-dropped on disconnect) and it does not track acknowledgements, so it does not bound the
-output buffer. The acknowledgement window builds on it.
+The example counts the window in `SessionHub::push`. It allows 16 unacknowledged frames
+per connection and keeps up to 256 frames for a detached session. The decision runs under
+the hub's lock, so sequence numbers match the order frames reach the wire:
+
+{% include codetabs.html langs="C++" %}
+
+```cpp
+void SessionHub::push(Session& s, const Fanout& f, Clock::time_point now, std::vector<PendingClose>& closes) {
+    const bool full = s.attached && s.window.size() >= limits_.ack_window;
+    if (s.mode == LIVE_FEED && full) {
+        ++s.skipped;
+        return;
+    }
+    // (the retention-cap check sits here)
+    const std::uint64_t seq = s.next_seq++;
+    std::string bytes = encode(seq, f.type(), f.payload());
+    s.window.push_back({seq, bytes});
+    if (!s.attached) return;
+    if (full) {
+        closes.push_back({s.link.close, kCloseViolation, "ack window full"});
+        detach_locked(s, now);
+        return;
+    }
+    s.link.send_binary(std::move(bytes));
+}
+```
+
+{% include excalidraw.html
+   file="16-ws-ack-window"
+   alt="Diagram of the ack window for one client: frames with seq 1 to 16 are in flight and none is acked, so the window is full. When the next update needs a slot, a must-deliver session is closed with 1008 and its frames are retained for resume, while a live-feed session skips the update without assigning a seq."
+   caption="Figure C.6: The ack window. When 16 frames are unacked and another update arrives, a must-deliver session closes with 1008 and keeps its frames for resume. A live-feed session skips the update and takes no seq." %}
+
+A must-deliver session at its limit keeps the new frame, is closed with 1008, and detaches;
+the client resumes and receives it back. A live-feed session skips the update and counts it
+in `skipped`. The skipped update takes no `seq`, so the client sees no gap. `Ack` removes
+every frame up to its `seq` from the window and frees slots for the next deliveries.
+The `/send` endpoint caps a message at 4 KiB, so the retained frames are bounded in bytes as
+well as in count. Group deliveries are bounded by the window and the retained frames. Control replies such as
+`Pong` and `Error` are not counted in the window, and the replay after a resume is sent in full,
+bounded only by the retained frames.
 
 ## A cloud-native WebSocket checklist
 
+- **Authenticate on connect**: verify the client's identity during the upgrade, before it
+  joins any group.
 - **Externalise fan-out** to a backplane (Redis or Kafka); never assume one pod
   holds the client.
 - **Scale and trigger on connection count and memory, not CPU**, and set realistic
@@ -237,16 +342,15 @@ output buffer. The acknowledgement window builds on it.
   to reconnect, and give them time to land on another pod before the pod exits
   (which is exactly the graceful-shutdown discipline of **Appendix H**).
 - **Frame binary and versioned**: protobuf `Envelope`s (version + seq + type +
-  payload), not JSON text, and bound each connection's send buffer so a slow
-  client applies backpressure instead of exhausting the pod.
+  payload) in binary frames, and bound the unacknowledged frames per connection so a
+  slow client triggers a skip or a close instead of exhausting the pod.
 
 ## Build, run, observe
 
 Prove the backplane carries messages between pods. Connect a client to `ws-pod-1`, then send it a
-message *from* `ws-pod-2`: with the backplane wired up it arrives; rip the backplane
-out and it vanishes, because no other pod can reach that socket. Then scale the
-Deployment down by one and confirm the dropped clients reconnect with backoff and
-resume from their last sequence rather than losing the stream.
+message through `ws-pod-2`: with the backplane wired up it arrives; rip the backplane
+out and it vanishes, because no other pod can reach that socket. The example then exercises
+the window and resume against the same two pods.
 
 ```bash
 cd examples/16-websockets/cpp
@@ -255,9 +359,26 @@ cd ..
 ./verify.sh
 ```
 
-`verify.sh` runs the language-agnostic end-to-end checks against the running stack
-(6/6 with the C++ services), asserting both pods report healthy, a client can
-open a WebSocket connection to `ws-pod-1`, a message sent through `ws-pod-2`'s REST
-API arrives on that client over the Redis pub/sub backplane, a broadcast from
-`ws-pod-2` reaches a client connected to `ws-pod-1`, and the `seq` field on a burst of
-messages is monotonic and gap-free.
+`verify.sh` generates a protobuf client from the same `proto/envelope.proto` the server
+builds from and runs 20 checks against the running stack:
+
+- **Health**: both pods report healthy.
+- **Handshake and envelope**: `Welcome` arrives in a binary frame (opcode 0x2), decodes with
+  version 1, seq 0, the type name, a session id and a resume token, and the wire bytes carry
+  fields 1 to 4 in the documented numbering.
+- **Type dispatch**: `Ping` is answered with `Pong` from the right pod; an unknown type and
+  an envelope with version 2 each get an `Error` while the connection stays open; a text
+  frame is refused with close code 1003.
+- **Backplane and groups**: a direct send through `ws-pod-2` reaches a client on `ws-pod-1`;
+  a group message reaches members on both pods; a non-member and an unsubscribed client
+  receive nothing; a burst of five deliveries has monotonic, gap-free `seq`.
+- **Acknowledgement window**: a must-deliver client is closed with 1008 after 16
+  unacknowledged frames; a live-feed client skips past the window and stays open; acking
+  frees the window, so the next update arrives as `seq` 17.
+- **Resume**: a clean reconnect replays exactly the unacknowledged frames and then goes
+  live; after the 1008 close, a resume from `last_acked_seq` 10 replays exactly `seq` 11 to
+  17; a wrong token is refused; a resume after the 10 second retention period is refused.
+
+To drive it by hand, `curl -X POST 'localhost:8082/send?group=order-99&message=shipped'`
+publishes through `ws-pod-2`, and `curl localhost:8081/info` lists the sessions on
+`ws-pod-1` with their groups, unacknowledged frames, and skipped updates.
