@@ -158,7 +158,7 @@ R3 Rust values for comparison (cache mounts, no dependency stage): 5 was 47.8 (0
 Notes:
 - The `deps` `cargo build` step shows CACHED in all 6 of the 6b logs (3 per workspace) and is rebuilt in the 6c logs (24.4 s for 01, 38.6 s for 05, inside the 34.8 s and 61.0 s totals).
 - Cold builds match R3, so the dependency stage costs nothing on a cold builder.
-- 01 6b matches R3. 05 6b is 24.7 s against 10.3 s in R3: the builder stage runs `cargo build --workspace`, and the `COPY` of the member directories gives every file a new timestamp, so the four workspace crates (`events` and the three services) recompile, not only `order-service`. The R3 mount-based build compiled only the changed crate. The dependencies are not rebuilt.
+- 01 6b matches R3. 05 6b is 24.7 s against 10.3 s in R3: the builder starts from `deps`, where `cargo clean --workspace` removed every workspace crate's output, so all four workspace crates (`events` and the three services) compile on any source change. The R3 mount-based build compiled only the changed crate. The dependencies are not rebuilt.
 - In 05 the second and third cold targets take about 1 s each, as in R3.
 - `deps` stage, uncompressed: the compiled dependencies and registry layer is 639 MB for 01 and 744 MB for 05 (`docker history`). 05 also has a 152 MB apt layer for cmake, g++ and make. The loaded `--target deps` image is 2.11 GB (01) and 2.46 GB (05) in total, including the 832 MB rust base. The plan's compressed estimates (about 165 MB and 190 MB as zstd blobs) are checked by row 7b after the PR.
 - Raw data: `/tmp/r32-m1/raw/` (`summary.txt`, one plain-progress log per build, `NN-deps-history.txt`), script `/tmp/r32-m1/build.sh`.

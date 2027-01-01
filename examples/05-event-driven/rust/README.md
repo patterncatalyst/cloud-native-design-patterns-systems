@@ -92,7 +92,7 @@ cd ..
 ./verify.sh
 ```
 
-The Containerfile has a `deps` stage that compiles librdkafka and the other dependencies against placeholder sources, so they live in their own layer. That layer is reused until `Cargo.toml` or `Cargo.lock` changes. A source edit recompiles only the workspace crates and takes about 26 seconds on a fast host. Changing a manifest or the lock recompiles every dependency and takes about 74 seconds.
+The Containerfile has a `deps` stage that compiles librdkafka and the other dependencies against placeholder sources, so they live in their own layer. That layer is reused until `Cargo.toml` or `Cargo.lock` changes. A source edit recompiles only the workspace crates and takes about 25 seconds on a fast host. Changing a manifest or the lock recompiles every dependency and takes about 61 seconds.
 
 Ports: order-service 8080, Grafana 3000, Postgres 5432, Kafka (host) 9092, OTLP HTTP 4318.
 

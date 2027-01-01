@@ -8,7 +8,7 @@
 # Debian release would not. Dependencies come from the committed Cargo.lock and every cargo
 # call uses --locked.
 #
-# The build has two stages. "deps" compiles only the dependencies, including librdkafka, from
+# The build is split into two stages before the runtime. "deps" compiles only the dependencies, including librdkafka, from
 # the manifests and placeholder sources, so Docker keeps the result as a layer. It is rebuilt
 # only when a Cargo.toml or Cargo.lock changes. "builder" starts from it and compiles the real
 # sources, so an edit to the code recompiles only this workspace's own crates.
@@ -33,6 +33,7 @@ COPY notification-consumer/Cargo.toml notification-consumer/
 # dependencies and the crate registry stay in this layer.
 # rust-toolchain.toml is not copied: the image already carries the pinned toolchain, and
 # rustup would otherwise try to download the clippy and rustfmt components.
+# Cargo prints unused-dependency warnings here; they come from the placeholder sources.
 RUN mkdir -p events/src order-service/src shipping-consumer/src notification-consumer/src \
     && touch events/src/lib.rs \
     && for svc in order-service shipping-consumer notification-consumer; do \

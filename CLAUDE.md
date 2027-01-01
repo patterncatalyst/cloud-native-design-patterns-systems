@@ -259,6 +259,9 @@ is a full event-driven-microservices treatment drawn from Bellemare's
 - `_plans/r1-gc-prose-plan.md`: the GC-prose rewrite, per-site table, removed-stack guard.
 - `_plans/r1b-websockets-protobuf-plan.md`: protobuf Envelopes, groups, ack window and resume in example 16.
 - `_plans/rust-plan.md`: Rust crate stack, iteration plan (R3 pilot to R8), risks.
+- `_plans/r3-rust-pilot-plan.md` and `_plans/r3-rust-pilot-results.md`: the Rust pilot (01 and 05) and its
+  local and CI measurements, including the r3.2 re-measure.
+- `_plans/r3.2-rust-layer-cache-plan.md`: Rust dependency stage, layer cache and split CI legs.
 - Historical, inherited from the original six-language repo (kept for context, not current work):
   `_plans/modernization-plan.md` (pins, S0-S14 status), `_plans/examples-plan.md` (examples
   manifest). Other `_plans/` files (the s9-s14 plans,
