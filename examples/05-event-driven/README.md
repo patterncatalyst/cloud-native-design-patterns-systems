@@ -30,11 +30,16 @@ credentials, and the container naming convention.
 
 ## Run it
 
-Start the stack:
+The example ships two implementations that publish the same event and share one `verify.sh`:
+[`cpp/`](cpp/) (C++23) and [`rust/`](rust/README.md) (Rust 1.101.0). Start either one:
 
 ```bash
-cd cpp && docker compose up -d --build --wait
+cd cpp && docker compose up -d --build --wait    # C++
+cd rust && docker compose up -d --build --wait   # Rust
 ```
+
+Both use the same ports and container names, so run one at a time and stop it with
+`docker compose down -v` before starting the other.
 
 Wait for all services:
 
@@ -77,10 +82,10 @@ RUNTIME=kubernetes BASE=http://127.0.0.1:30080 ./verify.sh
 
 ## Verify
 
-From the example root (not `cpp/`):
+From the example root (not `cpp/` or `rust/`):
 
 ```bash
-cd ..  # if you're in cpp/
+cd ..  # if you're in cpp/ or rust/
 ./verify.sh
 ```
 
