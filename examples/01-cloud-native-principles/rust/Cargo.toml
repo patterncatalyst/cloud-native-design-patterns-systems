@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = ["order-service"]
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1.0.105"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "tracing"] }
+http-body-util = "0.1.5"
+opentelemetry = "0.33.1"
+opentelemetry-http = "0.33.1"
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client"] }
+opentelemetry_sdk = "0.33.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.158"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "derive"] }
+thiserror = "2.0.30"
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "signal", "net", "time"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["trace"] }
+tracing = "0.1.45"
+tracing-opentelemetry = "0.34.0"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+lto = "thin"
+strip = true
