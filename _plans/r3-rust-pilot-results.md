@@ -143,15 +143,15 @@ Both files were restored after each build and their md5 checked (6 of 6 matched,
 
 | # | Metric | 01 C++ | 01 Rust | 05 C++ | 05 Rust | Gate |
 |---|---|---|---|---|---|---|
-| 1b | CI cold (r3.2 PR run) | n/a | | n/a | | informational |
-| 2b | Image part share, warm one-line | n/a | | n/a | | at most 60% |
-| 3b | CI warm, nothing changed (M3) | | | | | informational |
-| 4b | CI warm, one-line change (M4, median of 3) | | | | | Rust at most 1.5x C++ |
+| 1b | CI cold (r3.2 PR #6 run; workspace wall = first leg start to last leg end) | n/a | **2m00s** (check 63s, image 120s) | n/a | **3m15s** (check 89s, image 195s) | informational (R3: 3m01s and 4m33s) |
+| 2b | Image part share, warm one-line | n/a | the image leg runs beside the check leg, so it no longer adds to the check time; inside the leg the cached build is 78% | n/a | same; inside the image leg the cached build is 84% (95 of 113 s) | at most 60%: no longer meaningful with split legs; row 4b is the gate that matters |
+| 3b | CI warm, nothing changed (M3, run 53172698707) | 33s | **87s** | 30 to 39s | **201s** (see CI defect below) | informational |
+| 4b | CI warm, one-line change (M4, run 53173286547, attempts 1 to 3, median) | **73s** (72, 73, 76) | **79s** (67, 79, 90) | os **63s** (62, 63, 84) | **113s** (113, 113, 128) | Rust at most 1.5x C++: **met for 01 (1.08x)**, **not met for 05 (1.79x)** |
 | 5b | Local cold image build (s) | 577.4 (570.7 to 586.6), R3 | **47.0** (45.4 to 48.4) | 562.6 (557.9 to 566.8), R3 | **78.0** (76.1 to 85.2), 3 targets summed | informational |
 | 6b | Local warm, `main.rs` changed (s) | 10.9 (10.8 to 13.6), R3 | **10.2** (10.1 to 10.3) | 7.7 (7.6 to 8.6), R3 | **24.7** (24.6 to 26.1) | at most 2 min: met |
 | 6c | Local warm, `Cargo.toml` changed (s) | | **34.8** (34.3 to 35.1) | | **61.0** (59.2 to 65.6) | informational |
-| 7b | Rust layer cache bytes and total usage | | | | | at most 4 GB typical |
-| 16 | Owner decision after r3.2 | | | | | |
+| 7b | Rust layer cache bytes and total usage | | 2 `index-rust-` entries, both on `refs/heads/main` | | 0.89 GB of cache blobs written after the merge | at most 4 GB typical: met (total usage 2.00 GB after the merge run) | at most 4 GB typical |
+| 16 | Owner decision after r3.2 (2027-01-01) | **Fix the CI defect, accept 05** | | | | r3.3 fixes the nothing-changed cache miss; multi-service workspaces like 05 are accepted at about 1.8x on a one-line change; then R4 and the bulk port | |
 
 R3 Rust values for comparison (cache mounts, no dependency stage): 5 was 47.8 (01) and 78.5 (05); 6 was 9.4 (01) and 10.3 (05).
 
@@ -162,3 +162,10 @@ Notes:
 - In 05 the second and third cold targets take about 1 s each, as in R3.
 - `deps` stage, uncompressed: the compiled dependencies and registry layer is 639 MB for 01 and 744 MB for 05 (`docker history`). 05 also has a 152 MB apt layer for cmake, g++ and make. The loaded `--target deps` image is 2.11 GB (01) and 2.46 GB (05) in total, including the 832 MB rust base. The plan's compressed estimates (about 165 MB and 190 MB as zstd blobs) are checked by row 7b after the PR.
 - Raw data: `/tmp/r32-m1/raw/` (`summary.txt`, one plain-progress log per build, `NN-deps-history.txt`), script `/tmp/r32-m1/build.sh`.
+
+### R3.2 CI findings
+
+- Cold CI improved: 2m00s for 01 and 3m15s for 05, against 3m01s and 4m33s in R3, because the check and image legs run in parallel.
+- Example 01 now meets the warm gate: a one-line change takes 79 s against 73 s for C++ (1.08x).
+- Example 05 still misses it: 113 s against 63 s for the C++ order-service (1.79x). The image leg is the long one. Its cached build takes 95 s: pulling the roughly 540 MB layer cache, compiling the four workspace crates (the `deps` stage removes their output, so all four rebuild) and linking three binaries with thin LTO.
+- CI defect found in the nothing-changed case (row 3b, 05: 201 s). When every step of the builder target is a cache hit, `build-push-action` resolves the result from the cache manifest without pulling the layers into the builder. The stage loop that follows runs `docker buildx build` without `--cache-from` (a `run:` step has no cache token), finds nothing local and recompiles the dependencies from scratch (179 s). The one-line runs are not affected, because the builder stage runs and pulls the layers. Fix options: load the builder target (`load: true`) so the layers are materialised first, or build the runtime stages inside `build-push-action` as well.
