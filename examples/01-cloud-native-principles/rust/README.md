@@ -17,7 +17,7 @@ Rust implementation of the cloud-native principles chapter using **axum** (HTTP)
 - **OpenTelemetry 0.33.1** (`opentelemetry`, `opentelemetry_sdk`, `opentelemetry-otlp`, `opentelemetry-http`) with **tracing-opentelemetry 0.34.0**: one server span per request, continuing an incoming `traceparent`, exported over OTLP/HTTP to `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://lgtm:4318`); resource attributes from `OTEL_SERVICE_NAME` / `OTEL_RESOURCE_ATTRIBUTES`
 - **tracing 0.1.45** and **tracing-subscriber 0.3.24**: logging; error log lines carry `trace_id` so a log line joins its trace
 - **serde 1.0.230**, **serde_json 1.0.158**, **thiserror 2.0.30**, **anyhow 1.0.105**
-- **Build**: `docker.io/library/rust:1.101.0-slim-bookworm` (pinned by digest) with `cargo build --release --locked`; release profile uses thin LTO and stripped binaries
+- **Build**: `docker.io/library/rust:1.101.0-slim-bookworm` (pinned by digest) with `cargo build --release --locked`, in a `deps` stage that compiles only the dependencies and a `builder` stage that compiles the service; the image installs no extra packages because no crate here needs a C++ toolchain; release profile uses thin LTO and stripped binaries
 - **Runtime**: `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795`, non-root (UID 1001), glibc only. The builder runs on Debian bookworm (glibc 2.36), which is older than the glibc in the runtime image, so the binary starts there.
 
 ## Design notes
@@ -82,7 +82,7 @@ cd ..
 ./verify.sh
 ```
 
-The first build compiles the dependency graph and takes about a minute on a fast host, longer on a CI runner. The registry and the `target` directory sit on BuildKit cache mounts, so later builds compile only what changed.
+The Containerfile has a `deps` stage that compiles the dependencies against placeholder sources, so they live in their own layer. That layer is reused until `Cargo.toml` or `Cargo.lock` changes. A source edit recompiles only the workspace crates and takes about 10 seconds on a fast host. Changing a manifest or the lock recompiles every dependency and takes about 36 seconds.
 
 Ports: order-service 8080, Grafana 3000, Postgres 5432, OTLP HTTP 4318.
 
