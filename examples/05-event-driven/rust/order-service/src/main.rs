@@ -61,3 +61,4 @@ async fn main() -> anyhow::Result<()> {
         .context("telemetry shutdown")?;
     Ok(())
 }
+// CI timing probe: one-line change.
