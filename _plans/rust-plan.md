@@ -85,17 +85,20 @@ utoipa (the examples ship hand-written OpenAPI contracts already), juniper, rska
   members, one `Cargo.lock`, one `target/`). That gives ~18 CI units instead of ~25 services.
 - **Builder:** `docker.io/library/rust:1.101.0-slim-bookworm` (pinned by digest
   `sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de`, multi-arch index, checked 2026-12-31), following the Go
-  precedent in `CLAUDE.md` (Go builds on `golang:1.27.2` because UBI's go-toolset lags). Add
-  `cmake` for rdkafka's `cmake-build` feature; BuildKit cache mounts on `~/.cargo/registry` and
-  `target/`; `rust-toolchain.toml` pins 1.101.0 for local builds. Fallback if the Debian-based
+  precedent in `CLAUDE.md` (Go builds on `golang:1.27.2` because UBI's go-toolset lags). Each
+  Containerfile has a `deps` stage (placeholder sources, compiled dependencies in a cacheable layer)
+  and a `builder` stage `FROM deps` with `--offline`; no cache mounts. 05 installs `cmake`, `g++` and
+  `make` for rdkafka's `cmake-build` feature, 01 installs nothing; `rust-toolchain.toml` pins 1.101.0 for local builds. Fallback if the Debian-based
   builder's glibc is newer than ubi-minimal's: UBI 10.2 + sha256-verified `rustup-init`, or a
   `musl` static target. The pilot settles which.
 - **Runtime:** `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` (index digest
   `sha256:370f1ad9dd0476c032fd13e8d62804ae1d076721300eaa28146ca4c9a9fe0686`, checked 2026-12-31; the C++ images are on 10.2), UID 1001 / group 0, release profile with `lto = "thin"`,
   `strip = true`. Record image size against the C++ image.
-- **CI cache:** cache only `~/.cargo/registry` + `~/.cargo/git`, under one key written by a
-  `warm-cargo` job on main (the Maven/Go pattern). Do not cache `target/` per project; the
-  10 GB budget can't hold it.
+- **CI cache:** the Cargo registry and git db (`~/.cargo/registry`, `~/.cargo/git`, 20.9 MiB) under
+  one key written by a `warm-cargo` job on main (the Maven/Go pattern). Compiled dependencies are
+  cached as image layers: `type=gha`, scope `rust-<dir>`, `mode=min`, zstd 9, written on main only
+  (about 0.8 GB for the two workspaces). Do not cache `target/` per project. Each workspace runs
+  as a `check` leg and an `image` leg in parallel.
 
 ## Version drift since the 2026-12-29 survey (checked 2026-12-31)
 
