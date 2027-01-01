@@ -7,10 +7,14 @@ Used by the `changes` job of .github/workflows/examples.yml, and runnable locall
     scripts/ci_changed_projects.py --all
     scripts/ci_changed_projects.py --files examples/02-communications/cpp/order-service/src/main.cpp
     scripts/ci_changed_projects.py cpp-context examples/02-communications/cpp/order-service
+    scripts/ci_changed_projects.py rust-targets examples/05-event-driven/rust
 
 Output is one JSON object with a compact array per kind:
 
     cpp      directories containing conanfile.py (each also has a Containerfile)
+    rust     Cargo workspace roots, examples/NN-*/rust (each holds Cargo.lock, which only a workspace
+             root has, and a Containerfile). Any change under the workspace selects it, except
+             *.md. `rust-targets <workspace>` prints its binary members (those with src/main.rs).
     compose  compose*.yaml files
     scripts  verify.sh files and examples/<NN>/{k8s,openshift}/**/*.sh (shellcheck). A script directly
              in k8s/ or openshift/ selects only scripts; a deeper one is rendered into a manifest
@@ -31,6 +35,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,10 +50,12 @@ EVERYTHING_TRIGGERS = (
 # kind -> marker file glob that makes a directory a project of that kind
 MARKERS = {
     "cpp": "conanfile.py",
+    "rust": "Cargo.lock",
 }
 # language directory names used under examples/NN-*/ -> kinds they hold
 LANG_DIRS = {
     "cpp": ("cpp",),
+    "rust": ("rust",),
 }
 KINDS = list(MARKERS) + ["compose", "scripts", "k8s"]
 ZERO_SHA = re.compile(r"^0+$")
@@ -233,10 +240,20 @@ def cpp_context(directory: str) -> str:
     return str(d)
 
 
+def rust_targets(directory: str) -> str:
+    """Binary members of a Cargo workspace, in the order of its `members` list.
+
+    A binary member has src/main.rs; the library crate (events) does not, so it is left out.
+    These are the Containerfile stages (`--target <name>`) and the compose services."""
+    root = ROOT / directory
+    members = tomllib.loads((root / "Cargo.toml").read_text())["workspace"]["members"]
+    return ", ".join(m for m in members if (root / m / "src" / "main.rs").is_file())
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", nargs="?", choices=["select", "cpp-context"], default="select")
-    ap.add_argument("arg", nargs="?", help="project directory for cpp-context")
+    ap.add_argument("command", nargs="?", choices=["select", "cpp-context", "rust-targets"], default="select")
+    ap.add_argument("arg", nargs="?", help="project directory for cpp-context or rust-targets")
     ap.add_argument("--base", help="base SHA/ref to diff against")
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--event", default="", help="GitHub event name; workflow_dispatch selects everything")
@@ -247,6 +264,10 @@ def main() -> int:
 
     if args.command == "cpp-context":
         print(cpp_context(args.arg))
+        return 0
+
+    if args.command == "rust-targets":
+        print(rust_targets(args.arg))
         return 0
 
     reason = None
