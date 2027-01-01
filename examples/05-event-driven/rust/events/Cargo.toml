@@ -10,9 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-http = { workspace = true }
 opentelemetry = { workspace = true }
-opentelemetry-http = { workspace = true }
 opentelemetry-otlp = { workspace = true }
 opentelemetry_sdk = { workspace = true }
 rdkafka = { workspace = true }

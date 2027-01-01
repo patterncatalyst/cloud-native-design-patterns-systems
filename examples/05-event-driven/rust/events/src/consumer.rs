@@ -173,7 +173,10 @@ async fn connect_and_run(
 
     run(spec, &pool, &consumer, shutdown).await;
 
-    drop(consumer);
+    // Closing the consumer blocks in librdkafka, so keep it off the async workers.
+    if let Err(err) = tokio::task::spawn_blocking(move || drop(consumer)).await {
+        warn!(%err, "consumer close task failed");
+    }
     pool.close().await;
     Ok(())
 }

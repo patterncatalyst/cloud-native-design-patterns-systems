@@ -161,7 +161,7 @@ entries the current policy just wrote.
     `docker.io/library/rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de`
     as the builder and `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` as the runtime
     (uid 1001, gid 0). The glibc-linked binary uses symbols up to 2.34 and the runtime has 2.39.
-  - Crates: tokio 1.55.1, axum 0.8.9, tower 0.5.3, tower-http 0.7.1, http 1.6.0, http-body-util
+  - Crates: tokio 1.55.1, axum 0.8.9, tower 0.5.3, tower-http 0.7.1, http-body-util
     0.1.5, serde 1.0.230, serde_json 1.0.158, thiserror 2.0.30, anyhow 1.0.105, tracing 0.1.45,
     tracing-subscriber 0.3.24, opentelemetry 0.33.1, opentelemetry_sdk 0.33.1, opentelemetry-otlp
     0.33.1, opentelemetry-http 0.33.1, tracing-opentelemetry 0.34.0, sqlx 0.9.1 (no TLS, no macros),

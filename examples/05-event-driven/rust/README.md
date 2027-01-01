@@ -42,6 +42,8 @@ Each consumer `main.rs` is a `ConsumerSpec` (service name, group id, insert stat
 
 The producer is configured with `acks=all` and a 5-second `message.timeout.ms`. `EventPublisher::publish` awaits the broker acknowledgement before the handler returns. If delivery fails, the handler answers 503 `{"error":"event not published"}` and does not report the order as placed; the order row is already written at that point. Database errors answer 500 with `{"error":"internal error"}`, and a body that is not a JSON object with a string `sku` and an integer `quantity` answers 400. A successful create answers 201.
 
+The C++ producer answers 503 only when the enqueue fails. Otherwise it delivers in the background with the librdkafka default message timeout of 300 seconds and logs the outcome. The Rust producer awaits the broker acknowledgement for up to 5 seconds.
+
 ### Consumer Outcome handling
 
 The consumer runs with `enable.auto.commit=false` and `auto.offset.reset=earliest`. For each record it classifies the result into an `Outcome`:
@@ -88,7 +90,7 @@ cd ..
 ./verify.sh
 ```
 
-The first build compiles librdkafka and the dependency graph and takes several minutes. The registry and the `target` directory sit on BuildKit cache mounts, so later builds compile only what changed.
+The first build compiles librdkafka and the dependency graph and takes about a minute on a fast host, longer on a CI runner. The registry and the `target` directory sit on BuildKit cache mounts, so later builds compile only what changed.
 
 Ports: order-service 8080, Grafana 3000, Postgres 5432, Kafka (host) 9092, OTLP HTTP 4318.
 
@@ -97,6 +99,14 @@ Ports: order-service 8080, Grafana 3000, Postgres 5432, Kafka (host) 9092, OTLP 
 - `PG_CONNINFO`: PostgreSQL connection string (default `postgresql://appuser:apppass@postgres:5432/appdb`)
 - `KAFKA_BOOTSTRAP`: Kafka bootstrap servers (default `kafka:9094`)
 - `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`: OpenTelemetry configuration
+- The Rust build has no TLS support in sqlx, so `sslmode=require` in `PG_CONNINFO` fails; the compose stack uses a plain local connection.
+
+## Differences from the C++ implementation
+
+- Error responses carry a JSON body `{"error": ...}`. The C++ service sends an empty body on 500.
+- A wrong JSON type gets 400: `"quantity":"5"`, `"quantity":1.5` and `"sku":5`. The C++ service truncates 1.5 to 1 and stores the number 5 as the text `5`; `"quantity":"5"` throws in jsoncpp and answers 500.
+- A consumer skips and commits an event whose `id` is not a non-empty string. The C++ consumers skip an event with no `id` but convert a numeric `id` to text and insert an empty one.
+- `GET /orders` is ordered by `created_at`. The C++ query has no `ORDER BY`.
 
 ## Contributor commands
 

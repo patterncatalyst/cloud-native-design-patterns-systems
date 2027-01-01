@@ -324,9 +324,7 @@ dependencies = [
 name = "events"
 version = "0.1.0"
 dependencies = [
- "http",
  "opentelemetry",
- "opentelemetry-http",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "rdkafka",
@@ -1023,7 +1021,6 @@ dependencies = [
  "anyhow",
  "axum",
  "events",
- "http",
  "http-body-util",
  "opentelemetry",
  "opentelemetry-http",

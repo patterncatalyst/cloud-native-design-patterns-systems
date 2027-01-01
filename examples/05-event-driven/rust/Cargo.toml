@@ -5,7 +5,7 @@ members = ["events", "order-service", "shipping-consumer", "notification-consume
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.101"
+rust-version = "1.101.0"
 publish = false
 license = "Apache-2.0"
 
@@ -14,12 +14,13 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
 
 [workspace.dependencies]
 events = { path = "events" }
 anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
-http = "1.6.0"
 http-body-util = "0.1.5"
 opentelemetry = "0.33.1"
 opentelemetry-http = "0.33.1"

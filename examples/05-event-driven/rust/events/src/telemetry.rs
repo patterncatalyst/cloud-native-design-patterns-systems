@@ -73,7 +73,7 @@ pub fn init(default_service_name: &str) -> Result<Telemetry, TelemetryError> {
 
     tracing_subscriber::registry()
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
-        .with(fmt::layer())
+        .with(fmt::layer().with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout())))
         .with(tracing_opentelemetry::layer().with_tracer(tracer))
         .try_init()?;
     Ok(Telemetry { provider })

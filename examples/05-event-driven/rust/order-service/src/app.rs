@@ -1,15 +1,18 @@
 //! Router, handlers and shared state.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
+use axum::response::Response;
 use axum::routing::get;
 use axum::{Json, Router};
 use events::OrderPlaced;
 use events::telemetry::current_trace_id;
 use opentelemetry::global;
+use opentelemetry::trace::Status;
 use opentelemetry_http::HeaderExtractor;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -36,7 +39,11 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/orders", get(list_orders).post(create_order))
-        .layer(TraceLayer::new_for_http().make_span_with(request_span))
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(request_span)
+                .on_response(record_response),
+        )
         .with_state(state)
 }
 
@@ -50,6 +57,7 @@ fn request_span(request: &Request) -> Span {
         otel.kind = "server",
         http.request.method = %method,
         url.path = %path,
+        http.response.status_code = Empty,
         order.id = Empty,
     );
     let parent = global::get_text_map_propagator(|propagator| {
@@ -59,6 +67,15 @@ fn request_span(request: &Request) -> Span {
         debug!(%err, "could not attach the remote trace parent");
     }
     span
+}
+
+/// Records the response status on the request span and flags server errors.
+fn record_response(response: &Response, _latency: Duration, span: &Span) {
+    let status = response.status();
+    span.record("http.response.status_code", status.as_u16());
+    if status.is_server_error() {
+        span.set_status(Status::error(status.to_string()));
+    }
 }
 
 async fn healthz() -> Json<Value> {

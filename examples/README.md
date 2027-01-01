@@ -54,7 +54,8 @@ cd cpp && docker compose down -v
 
 Examples 01 and 05 also ship a `rust/` implementation with the same API and the same
 `verify.sh`. Use `cd 05-event-driven/rust` in place of `cd 05-event-driven/cpp`. The two
-implementations share ports and container names, so run one at a time.
+implementations share ports and container names, so run one at a time. Tear the Rust stack
+down with `cd rust && docker compose down -v`.
 
 ## Shared infrastructure
 

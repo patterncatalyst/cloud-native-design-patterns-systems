@@ -272,12 +272,14 @@ jobs:
           {
             echo "### Images for \`$DIR\`"
             echo
-            echo "| stage | image bytes |"
-            echo "|---|---|"
+            echo "| stage | image bytes | binary bytes |"
+            echo "|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
           for stage in $stages; do
             docker build --target "$stage" -t "cndp-rust-ci/$stage" -f "$DIR/Containerfile" "$DIR"
-            echo "| $stage | $(docker image inspect -f '{{.Size}}' "cndp-rust-ci/$stage") |" >> "$GITHUB_STEP_SUMMARY"
+            image_bytes="$(docker image inspect -f '{{.Size}}' "cndp-rust-ci/$stage")"
+            binary_bytes="$(docker run --rm --entrypoint stat "cndp-rust-ci/$stage" -c %s "/usr/local/bin/$stage")"
+            echo "| $stage | $image_bytes | $binary_bytes |" >> "$GITHUB_STEP_SUMMARY"
           done
 
   # Fills the Cargo registry cache the rust jobs restore. Runs on a push to main only (a pull

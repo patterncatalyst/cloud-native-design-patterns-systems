@@ -36,7 +36,7 @@ Rust implementation of the cloud-native principles chapter using **axum** (HTTP)
 
 ### Error mapping
 
-`AppError` has two variants. `BadRequest` becomes a 400 with a short reason (`customer and total required`, `total must be a number`). `Database` becomes a 500 with the body `{"error":"internal error"}`; the cause goes to the log together with the trace id, and the caller sees no detail.
+`AppError` has two variants. `BadRequest` becomes a 400 with a short reason (`customer and total required`, `total must be a number`, `customer and total must each appear once` for a repeated query key). `Database` becomes a 500 with the body `{"error":"internal error"}`; the cause goes to the log together with the trace id, and the caller sees no detail.
 
 ### Row and response types
 
@@ -82,7 +82,7 @@ cd ..
 ./verify.sh
 ```
 
-The first build compiles the dependency graph and takes several minutes. The registry and the `target` directory sit on BuildKit cache mounts, so later builds compile only what changed.
+The first build compiles the dependency graph and takes about a minute on a fast host, longer on a CI runner. The registry and the `target` directory sit on BuildKit cache mounts, so later builds compile only what changed.
 
 Ports: order-service 8080, Grafana 3000, Postgres 5432, OTLP HTTP 4318.
 
@@ -92,6 +92,14 @@ Ports: order-service 8080, Grafana 3000, Postgres 5432, OTLP HTTP 4318.
 - `PG_CONNINFO`: PostgreSQL connection string (default `postgresql://appuser:apppass@postgres:5432/appdb`)
 - `PG_POOL_SIZE`: maximum pooled connections (default `4`, must be a positive integer)
 - `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_RESOURCE_ATTRIBUTES`: OpenTelemetry configuration
+- The Rust build has no TLS support in sqlx, so `sslmode=require` in `PG_CONNINFO` fails; the compose stack uses a plain local connection.
+
+## Differences from the C++ implementation
+
+- Error responses carry a JSON body `{"error": ...}`. The C++ service sends an empty body on 400 and 500.
+- A non-numeric or out-of-range `total` gets 400. The C++ service parses it with `std::stod` or hands it to the database, and answers 500 when either fails.
+- A `PG_POOL_SIZE` that is not a positive integer stops startup. The C++ service reads it with `atoi` and does not reject a bad value.
+- Readiness runs one `SELECT 1` under a 2 second timeout on a lazy pool. The C++ service opens its pool at startup and retries the probe up to five times.
 
 ## Contributor commands
 

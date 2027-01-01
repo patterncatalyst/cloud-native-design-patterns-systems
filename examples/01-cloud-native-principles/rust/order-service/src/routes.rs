@@ -6,6 +6,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -149,8 +150,10 @@ struct CreateOrderParams {
 
 async fn create_order(
     State(state): State<AppState>,
-    Query(params): Query<CreateOrderParams>,
+    params: Result<Query<CreateOrderParams>, QueryRejection>,
 ) -> Result<(StatusCode, Json<OrderResponse>), AppError> {
+    let Query(params) =
+        params.map_err(|_| AppError::BadRequest("customer and total must each appear once"))?;
     let customer = params
         .customer
         .filter(|c| !c.is_empty())
@@ -204,7 +207,7 @@ mod tests {
             .max_connections(1)
             .acquire_timeout(Duration::from_millis(500))
             .connect_lazy("postgresql://appuser:apppass@127.0.0.1:1/appdb")
-            .unwrap_or_else(|e| panic!("lazy pool: {e}"));
+            .expect("lazy pool");
         AppState {
             pool,
             version: Arc::from("9.9.9"),
@@ -216,17 +219,14 @@ mod tests {
             .method(method)
             .uri(uri)
             .body(Body::empty())
-            .unwrap_or_else(|e| panic!("request: {e}"));
-        let response = router(state())
-            .oneshot(request)
-            .await
-            .unwrap_or_else(|e| match e {});
+            .expect("request");
+        let response = router(state()).oneshot(request).await.unwrap();
         let status = response.status();
         let bytes = response
             .into_body()
             .collect()
             .await
-            .unwrap_or_else(|e| panic!("body: {e}"))
+            .expect("body")
             .to_bytes();
         (status, String::from_utf8_lossy(&bytes).into_owned())
     }
@@ -235,8 +235,7 @@ mod tests {
     async fn root_reports_service_version_and_config_source() {
         let (status, body) = call(Method::GET, "/").await;
         assert_eq!(status, StatusCode::OK);
-        let json: serde_json::Value =
-            serde_json::from_str(&body).unwrap_or_else(|e| panic!("json: {e}"));
+        let json: serde_json::Value = serde_json::from_str(&body).expect("json");
         assert_eq!(json["service"], "order-service");
         assert_eq!(json["version"], "9.9.9");
         assert_eq!(json["config_source"], "environment");
@@ -276,6 +275,16 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let (status, _) = call(Method::POST, "/orders?total=1.50").await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn create_order_with_a_duplicate_key_is_400_with_a_json_body() {
+        let (status, body) = call(Method::POST, "/orders?customer=a&total=1&total=2").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            body,
+            r#"{"error":"customer and total must each appear once"}"#
+        );
     }
 
     #[tokio::test]

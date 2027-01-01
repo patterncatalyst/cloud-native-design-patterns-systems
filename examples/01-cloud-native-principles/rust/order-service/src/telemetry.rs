@@ -61,7 +61,11 @@ pub fn init() -> anyhow::Result<Telemetry> {
 
     tracing_subscriber::registry()
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
-        .with(fmt::layer().with_target(false))
+        .with(
+            fmt::layer()
+                .with_target(false)
+                .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout())),
+        )
         .with(tracing_opentelemetry::layer().with_tracer(tracer))
         .try_init()
         .context("install the tracing subscriber")?;

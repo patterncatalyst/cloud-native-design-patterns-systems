@@ -13,7 +13,6 @@ workspace = true
 anyhow = { workspace = true }
 axum = { workspace = true }
 events = { workspace = true }
-http = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry-http = { workspace = true }
 rdkafka = { workspace = true }

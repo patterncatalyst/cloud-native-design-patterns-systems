@@ -61,7 +61,7 @@ mod tests {
 
     #[test]
     fn defaults_apply_when_nothing_is_set() {
-        let cfg = Config::from_lookup(|_| None).unwrap_or_else(|e| panic!("{e}"));
+        let cfg = Config::from_lookup(|_| None).unwrap();
         assert_eq!(cfg.pg_conninfo, DEFAULT_PG_CONNINFO);
         assert_eq!(cfg.pool_size, 4);
         assert_eq!(cfg.version, "1.0.0");
@@ -75,7 +75,7 @@ mod tests {
             "SERVICE_VERSION" => Some("2.3.4".to_owned()),
             _ => None,
         })
-        .unwrap_or_else(|e| panic!("{e}"));
+        .unwrap();
         assert_eq!(cfg.pg_conninfo, "postgresql://u:p@db:5432/x");
         assert_eq!(cfg.pool_size, 8);
         assert_eq!(cfg.version, "2.3.4");
