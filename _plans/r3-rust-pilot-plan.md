@@ -215,7 +215,7 @@ Commits, conventional format:
 2. **C++ unaffected:** `scripts/verify-matrix.sh 01-cloud-native-principles/cpp 05-event-driven/cpp` shows `PASS=2`.
 3. **Cargo gates** pass in each `rust/` workspace: `cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`, each with 0 failures.
 4. **Lock hygiene:**
-   - `grep -nE 'version = "[^"]*-(alpha|beta|rc|pre)' examples/*/rust/Cargo.lock` prints nothing.
+   - `grep -nE 'version = "[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc|pre)' examples/*/rust/Cargo.lock` (anchored so `+wasi-snapshot-preview1` build metadata does not match) prints nothing.
    - `grep -cE '^name = "(ring|aws-lc-rs|aws-lc-sys|openssl-sys|native-tls)"' examples/*/rust/Cargo.lock` is 0.
    - `cargo metadata --locked --format-version 1 >/dev/null` succeeds.
    - Each direct dependency resolves to the exact version its manifest states, per `cargo tree --depth 1 --locked`.

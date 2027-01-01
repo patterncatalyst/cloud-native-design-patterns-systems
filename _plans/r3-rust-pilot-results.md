@@ -1,4 +1,4 @@
-Host: a 16-core x86-64 desktop-class machine, Linux, Docker 29.10 with BuildKit 0.35 (containerd image store), measured 2026-12-31 to 2027-01-01. CI runner for the CI rows: `ubuntu-latest` (4 vCPU).
+Host: a 16-core x86-64 laptop-class machine, Linux, Docker 29.10 with BuildKit 0.35 (containerd image store), measured 2026-12-31 to 2027-01-01. CI runner for the CI rows: `ubuntu-latest` (4 vCPU).
 
 # R3 Rust pilot: go/no-go measurements
 
@@ -21,7 +21,7 @@ C++ is `examples/NN/cpp`, Rust is `examples/NN/rust`. All durations are the medi
 | 8b | Image size, app bytes (total minus base) | **21.56 MB** | **7.79 MB** | os 25.81 / sh 22.28 / nc 22.28 MB (sum 70.37) | os 11.52 / sh 11.27 / nc 11.27 MB (sum 34.06) | Rust ≤ C++ × 1.2: met (Rust is 0.36× and 0.48×) |
 | 8c | Image size, compressed (`docker save \| gzip`) | 41.06 MB | 36.99 MB | os 42.25 / sh 41.14 / nc 41.14 MB | os 38.03 / sh 37.94 / nc 37.94 MB | |
 | 9 | Binary size (stripped) | 15.04 MB | 5.39 MB | os 18.10 / sh 15.69 / nc 15.69 MB | os 8.08 / sh 7.92 / nc 7.92 MB | informational |
-| 10a | Idle RSS after verify, `VmRSS` of PID 1 (MB) | **12.9** (12.9 to 13.0) | **7.9** (7.9 to 8.2) | os **14.9** (14.8 to 14.9) / sh **13.0** (12.9 to 13.1) / nc **13.1** (12.9 to 13.1) | os **10.7** (10.5 to 10.8) / sh **10.6** (10.6 to 10.8) / nc **10.8** (10.7 to 10.9) | informational |
+| 10a | Idle RSS after verify, `VmRSS` of PID 1 (MiB) | **13.0** (12.9 to 13.0) | **8.0** (7.9 to 8.2) | os **14.9** (14.8 to 14.9) / sh **13.0** (12.9 to 13.1) / nc **13.1** (12.9 to 13.1) | os **10.7** (10.5 to 10.8) / sh **10.6** (10.6 to 10.8) / nc **10.8** (10.7 to 10.9) | informational |
 | 10b | Idle RSS after verify, `docker stats` MemUsage (MiB), first method | 3.3 / 4.0 / 2.9 | 3.5 / 3.4 / 3.4 | see raw data | see raw data | informational, unreliable (see notes) |
 | 11 | Dependency count | 31 (16 requires + 15 build_requires) | 202 (`Cargo.lock` `name =` entries, includes the workspace crate) | os 32 / sh 28 / nc 28 (three separate locks, 15 build tools in each) | 220 (one lock, includes 4 workspace crates) | informational |
 | 12 | Source lines (`wc -l` of `src/**`) | 494 | 626 | 1002 (408 + 297 + 297) | 1212 (events 683, order-service 495, shipping 17, notification 17) | informational |
@@ -62,7 +62,7 @@ Everything runs on an otherwise idle Docker host: one stack at a time, `docker c
 
 ## Reading the numbers
 
-- A cold local build is about 12× faster for Rust in 01 (48 s against 577 s) and about 7× faster in 05 (79 s against 563 s). Most of the C++ time is compiling libpq and the Conan dependency closure from source.
+- A cold local build is about 12× faster for Rust in 01 (48 s against 577 s) and about 7× faster in 05 (79 s against 563 s). Most of the C++ time is compiling libpq and the Conan dependency closure from source, and the C++ image build also runs `ctest`; C++ CI normally restores a Conan cache, so these cold figures are the worst case for C++.
 - Warm rebuilds after a one-line source change are equal within noise: 8 to 11 s for all four. Both are far under the 2-minute threshold.
 - Rust images are 14 MB smaller in 01 and about 12 MB smaller per 05 service. App bytes are about a third to a half of the C++ app bytes. The binaries are about a third to a half of the C++ binaries.
 - Idle memory is lower for Rust: 8 against 13 MB in 01, and 10.7 against 13 to 15 MB in 05.
