@@ -43,9 +43,9 @@ libpq 17, librdkafka 2.14.2, grpc 1.84 + protobuf 6.33, opentelemetry-cpp 1.26,
 redis-plus-plus, cppgraphqlgen, jwt-cpp, spdlog. Builder: UBI 10.2 + gcc-toolset-15 + upstream
 CMake/Ninja + Conan 2.33; runtime: ubi10/ubi-minimal, UID 1001, static libstdc++.
 
-## Rust crate stack (crates.io, checked 2026-12-29)
+## Rust crate stack (crates.io, checked 2026-12-31)
 
-Downloads are 90-day "recent" figures. Local toolchain: rustc/cargo 1.100.1.
+Downloads are 90-day "recent" figures. Stable toolchain: rustc/cargo 1.101.0 (released 2026-12-22); only stable releases are pinned.
 
 | Concern | Pick | Version | Recent DL | Alternative considered | Why the pick |
 |---|---|---|---|---|---|
@@ -57,8 +57,8 @@ Downloads are 90-day "recent" figures. Local toolchain: rustc/cargo 1.100.1.
 | GraphQL (02, 03) | **async-graphql** + async-graphql-axum | 7.2.1 | 4.8M | juniper (0.4M) | 10x adoption, supports federation entities |
 | Kafka (04, 05, 06, 17) | **rdkafka** | 0.40.0 | 11.3M | rskafka (1.4M) | wraps librdkafka, same base as the C++ code; `cmake-build` feature in the builder |
 | Postgres | **sqlx** (runtime `query`/`query_as`, built-in pool) | 0.9.1 | 77.5M | tokio-postgres + deadpool (39M / 11M) | most used; use the runtime API, not the `query!` macros, so Docker builds need no offline-mode metadata |
-| Serialization | **serde** + **serde_json** | 1.0.230 / 1.0.157 | 586M / 589M | none | universal |
-| Errors | **thiserror** (domain) + **anyhow** (`main`) | 2.0.27 / 1.0.105 | 722M / 390M | none | idiomatic split; error-to-RFC 9457 mapping in 18 |
+| Serialization | **serde** + **serde_json** | 1.0.230 / 1.0.158 | 590M / 594M | none | universal |
+| Errors | **thiserror** (domain) + **anyhow** (`main`) | 2.0.30 / 1.0.105 | 727M / 391M | none | idiomatic split; error-to-RFC 9457 mapping in 18 |
 | Tracing | **tracing** + **tracing-subscriber** | 0.1.45 / 0.3.24 | 382M / 257M | log | structured spans, the Rust norm |
 | OpenTelemetry (11) | **opentelemetry** / **opentelemetry_sdk** / **opentelemetry-otlp** + **tracing-opentelemetry** | 0.33.1 / 0.34.0 | 112M / 104M / 70M / 78M | metrics + prometheus crates | OTLP to the existing collector; one pinned set, bump all four together |
 | Metrics | OTel metrics via opentelemetry-otlp | 0.33.1 | as above | `prometheus` 0.14 (stale since 2025-03), `metrics` 0.25 | one pipeline, matches the other languages' OTLP path |
@@ -72,7 +72,7 @@ Downloads are 90-day "recent" figures. Local toolchain: rustc/cargo 1.100.1.
 | WebSockets (16) | axum `ws` (tungstenite underneath) + **prost** / prost-build from `examples/16-websockets/proto/` | 0.8.9 / 0.14.6 | n/a | tokio-tungstenite 0.30 | stays inside axum; binary protobuf Envelope contract, groups, ack window and same-pod resume as in the C++ server |
 | Graceful shutdown (21) | tokio `signal` + axum `with_graceful_shutdown` + tokio-util `CancellationToken` | 0.7.20 | 323M | none | idiomatic |
 | Feature flags (27) | **open-feature** + **open-feature-flagd** | 0.3.0 / 0.4.0 | 2.0M / 70k | flagd OFREP over reqwest | weakest dependency in the stack; pilot both, fall back to OFREP HTTP if the provider lags flagd |
-| UUIDs | **uuid** | 1.30.0 | 349M | none | standard |
+| UUIDs | **uuid** | 1.30.1 | 351M | none | standard |
 | Tests | `cargo test` + **testcontainers** | 0.29.2 | 21.6M | none | matches the house Testcontainers preference |
 | Lint/format | clippy (`-D warnings`) + rustfmt | toolchain | n/a | none | CI gate |
 
@@ -83,17 +83,34 @@ utoipa (the examples ship hand-written OpenAPI contracts already), juniper, rska
 
 - One **Cargo workspace per example** under `examples/NN-<slug>/rust/` (services are workspace
   members, one `Cargo.lock`, one `target/`). That gives ~18 CI units instead of ~25 services.
-- **Builder:** `docker.io/library/rust:1.100.1` (pinned, digest recorded), following the Go
+- **Builder:** `docker.io/library/rust:1.101.0-slim-bookworm` (pinned by digest
+  `sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de`, multi-arch index, checked 2026-12-31), following the Go
   precedent in `CLAUDE.md` (Go builds on `golang:1.27.2` because UBI's go-toolset lags). Add
   `cmake` for rdkafka's `cmake-build` feature; BuildKit cache mounts on `~/.cargo/registry` and
-  `target/`; `rust-toolchain.toml` pins 1.100.1 for local builds. Fallback if the Debian-based
+  `target/`; `rust-toolchain.toml` pins 1.101.0 for local builds. Fallback if the Debian-based
   builder's glibc is newer than ubi-minimal's: UBI 10.2 + sha256-verified `rustup-init`, or a
   `musl` static target. The pilot settles which.
-- **Runtime:** ubi10/ubi-minimal, UID 1001 / group 0, release profile with `lto = "thin"`,
+- **Runtime:** `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` (index digest
+  `sha256:370f1ad9dd0476c032fd13e8d62804ae1d076721300eaa28146ca4c9a9fe0686`, checked 2026-12-31; the C++ images are on 10.2), UID 1001 / group 0, release profile with `lto = "thin"`,
   `strip = true`. Record image size against the C++ image.
 - **CI cache:** cache only `~/.cargo/registry` + `~/.cargo/git`, under one key written by a
   `warm-cargo` job on main (the Maven/Go pattern). Do not cache `target/` per project; the
   10 GB budget can't hold it.
+
+## Version drift since the 2026-12-29 survey (checked 2026-12-31)
+
+| Item | Was | Now |
+|---|---|---|
+| rustc / cargo | 1.100.1 | 1.101.0 |
+| rust builder image | `rust:1.100.1` | `rust:1.101.0-slim-bookworm` (digest above) |
+| ubi10/ubi-minimal | 10.2 | 10.3-1797938795 (digest above) |
+| serde_json | 1.0.157 | 1.0.158 |
+| thiserror | 2.0.27 | 2.0.30 |
+| uuid | 1.30.0 | 1.30.1 |
+
+Every other crate in the table is unchanged. Additions for the pilot: `opentelemetry-http`
+0.33.1 (travels with the OTel set); transitive `rdkafka-sys` 4.11.1+2.16.0 bundles
+librdkafka 2.16.0, while the C++ side stays on 2.14.2 (ConanCenter's newest).
 
 ## Phases
 
