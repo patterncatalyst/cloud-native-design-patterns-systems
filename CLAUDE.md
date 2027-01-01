@@ -117,8 +117,9 @@ Cargo is one entry for all Rust workspaces: key prefix `Linux-cargo-registry-` p
 `examples/*/rust/Cargo.lock`, holding the registry index, crate archives and git db. Only the
 `warm-cargo` job saves it, on a push to `main`; PR jobs restore only. Measured 20.9 MiB
 (2027-01-01) for the two workspaces.
-Each Rust workspace also has a `type=gha` layer cache, scope `rust-<dir>`, `mode=min`, zstd level 9,
-read on every run and written on `main` only. Estimated 0.32 GB of shared base layers plus about
+Each Rust workspace also has a `type=gha` layer cache, scope `rust-<dir>`, `mode=max` (the bake build exports runtime targets, so builder and deps are
+intermediate), zstd level 9, read on every run and written on `main` only. The image leg is one
+`docker/bake-action` build: a separate `docker buildx build` in a `run:` step has no cache token. Estimated 0.32 GB of shared base layers plus about
 0.21 GB for 01 and 0.25 GB for 05, so the typical total is about 2.8 GB and the bound about
 4.1 GB. Re-measure after the merge with `gh cache list --key index-rust-`.
 `cache-cleanup.yml` drops a PR ref's caches when the PR closes (same-repo PRs only).

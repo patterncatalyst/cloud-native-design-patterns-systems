@@ -96,7 +96,7 @@ utoipa (the examples ship hand-written OpenAPI contracts already), juniper, rska
   `strip = true`. Record image size against the C++ image.
 - **CI cache:** the Cargo registry and git db (`~/.cargo/registry`, `~/.cargo/git`, 20.9 MiB) under
   one key written by a `warm-cargo` job on main (the Maven/Go pattern). Compiled dependencies are
-  cached as image layers: `type=gha`, scope `rust-<dir>`, `mode=min`, zstd 9, written on main only
+  cached as image layers: `type=gha`, scope `rust-<dir>`, `mode=max`, zstd 9, written on main only, one `docker/bake-action` build of all runtime stages
   (about 0.8 GB for the two workspaces). Do not cache `target/` per project. Each workspace runs
   as a `check` leg and an `image` leg in parallel.
 
