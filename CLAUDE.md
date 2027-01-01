@@ -25,7 +25,7 @@ The letters J, P, Q and S are gaps left by the split; do not reuse them.
 | R0 C++ split | done | Published 2026-12-30 as one commit; ruleset active. GC languages, Example 30 and Appendices J/P/Q/S removed; codetabs cut to C++; CI trimmed; site renamed; Example 28 Newman target ported to C++. `_plans/r0-split-plan.md` has the step table and decisions. |
 | R1 GC-prose rewrite | done | Conceptual mentions of the removed languages and frameworks that R0 left in place, plus a removed-stack CI guard. `_plans/r1-gc-prose-plan.md` has the rule, per-site table and step table. |
 | R1b WebSockets + protobuf | done (PR #2) | Example 16 sends a versioned protobuf `Envelope` in binary frames with `type` dispatch and groups (the role SignalR played), with new `verify.sh` checks; Appendix C's protobuf section grows a C++ tab. Rust maps it onto axum WebSockets + prost in R7 (no maintained SignalR server exists for Rust). Plan: `_plans/r1b-websockets-protobuf-plan.md`. |
-| R3+ Rust | R3 GO with changes | 01 and 05 ported and verified (13/13, 10/10), merged as PR #3; local and CI measurements in `_plans/r3-rust-pilot-results.md`. Owner decision 2027-01-01: GO with changes; r3.2 merged (PR #6, tag r3.2); next r3.3 fixes the CI cache miss when nothing changed, then R4. The pilot is the go/no-go gate (`_plans/r3-rust-pilot-plan.md`), then the bulk port, per `_plans/rust-plan.md` (crate stack table, iteration plan, risks). R4 adds Rust rules to lgtm-idiomatic-review in lgtm-skills before the bulk port. |
+| R3+ Rust | R3 GO with changes | 01 and 05 ported and verified (13/13, 10/10), merged as PR #3; local and CI measurements in `_plans/r3-rust-pilot-results.md`. Owner decision 2027-01-01: GO with changes; r3.2 and r3.3 merged (PRs #6 and #9): the Rust CI cache works, and the owner accepted 05 at about 1.8x; next is R4. The pilot is the go/no-go gate (`_plans/r3-rust-pilot-plan.md`), then the bulk port, per `_plans/rust-plan.md` (crate stack table, iteration plan, risks). R4 adds Rust rules to lgtm-idiomatic-review in lgtm-skills before the bulk port. |
 | R8 OpenShift Local | planned | Restores Appendix S and `examples/05-event-driven/openshift/` for C++ and Rust from the original repo's commit `e1e2c9b`. Until then OpenShift rules are not carried here. |
 
 Examples flip to **verified** (record in `_plans/verification-log.md`) only after their `verify.sh`
@@ -119,11 +119,12 @@ Cargo is one entry for all Rust workspaces: key prefix `Linux-cargo-registry-` p
 (2027-01-01) for the two workspaces.
 Each Rust workspace also has a `type=gha` layer cache, scope `rust-<dir>`, `mode=max` (the bake
 build exports runtime targets, so builder and deps are intermediate), zstd level 9, read on every
-run and written on `main` only, by the first runtime target. The image leg is one `docker/bake-
-action` build: a separate `docker buildx build` in a `run:` step has no cache token. Estimated 0.32
-GB of shared base layers plus about 0.21 GB for 01 and 0.25 GB for 05, so the typical total is
-about 2.8 GB and the bound about 4.1 GB. Re-measure after the merge with `gh cache list --key
-index-rust-`.
+run and written on `main` only, by the first runtime target. The image leg is one
+`docker/bake-action` build: a separate `docker buildx build` in a `run:` step has no cache token.
+Estimated 0.32 GB of shared base layers plus about 0.21 GB for 01 and 0.25 GB for 05, so the
+typical total is about 2.8 GB and the bound about 4.1 GB. Measured after r3.3 (2027-01-01): total
+usage 2.89 GB, with two `index-rust-` entries per workspace until the superseded one ages out;
+check with `gh cache list --key index-rust-`.
 `cache-cleanup.yml` drops a PR ref's caches when the PR closes (same-repo PRs only).
 
 Check usage with `gh api repos/patterncatalyst/cloud-native-design-patterns-systems/actions/cache/usage`.
