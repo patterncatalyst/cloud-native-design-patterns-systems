@@ -199,19 +199,27 @@ jobs:
               && [ "$n" -gt 0 ]
           EOF
 
-  # Rust workspaces (examples/NN-*/rust). Each job builds on the runner first (fmt, clippy,
-  # tests: cheap feedback on the dev profile), then builds every runtime stage of the
-  # Containerfile with the default docker driver, so the builder stage compiles once per job.
+  # Rust workspaces (examples/NN-*/rust). Each workspace runs as two parallel legs, so the
+  # wall clock is the slower leg, not the sum:
+  #   check: fmt, clippy and tests on the runner (dev profile, cheap feedback).
+  #   image: builds the `builder` stage of the Containerfile once (its `deps` stage holds the
+  #          compiled dependencies), then builds every runtime stage from that builder's cache.
   # Like the cpp job, it does not bring the compose stack up: `compose` only runs
   # `config -q`, and verify.sh is run on the host, so nothing here starts the stack twice.
-  # No type=gha layer cache (a workspace job runs only when that workspace changed, so a hit
-  # would be rare, and mode=min cannot export the builder stage) and nothing caches target/.
-  # The only cache is the crate registry: restored here (PR and main alike), written only by
-  # `warm-cargo` on a push to main.
+  # Caches, same policy as cpp (every run restores, only a push to main writes):
+  #   - BuildKit layers (type=gha, mode=min, zstd level 9), one scope per workspace, image
+  #     leg only. The exported builder stage carries the `deps` layer, so a source-only
+  #     change does not recompile the dependencies. A Cargo.toml or Cargo.lock change does.
+  #   - Crate registry: restored by the check leg (PR and main alike), written only by
+  #     `warm-cargo` on a push to main. Nothing caches target/.
+  #   - Budget (estimates, measure with `gh cache list --key index-rust-` after the first
+  #     main run): shared base layers 0.32 GB, 01 about 0.21 GB, 05 about 0.25 GB. With the
+  #     2.0 GB above, the new typical total is about 2.8 GB (guideline 4 GB). Bound about
+  #     4.1 GB: a Cargo.lock change leaves a superseded dependency layer for up to 7 days.
   # RUST_VERSION must equal the channel in rust-toolchain.toml and the tag in the
-  # Containerfile FROM line; the first step fails the job when they differ.
+  # Containerfile FROM line; the first step of both legs fails the job when they differ.
   rust:
-    name: Rust — ${{ matrix.dir }}
+    name: Rust — ${{ matrix.dir }} (${{ matrix.leg }})
     needs: changes
     if: needs.changes.outputs.rust != '[]'
     runs-on: ubuntu-latest
@@ -224,6 +232,7 @@ jobs:
       fail-fast: false
       matrix:
         dir: ${{ fromJSON(needs.changes.outputs.rust) }}
+        leg: [check, image]
     steps:
       - uses: actions/checkout@v7
       - name: Check the toolchain pins agree
@@ -240,11 +249,13 @@ jobs:
             echo "::error::sqlx query! macros need a database at compile time; use the function forms"; exit 1
           fi
       - name: Install the Rust toolchain
+        if: matrix.leg == 'check'
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal -c clippy,rustfmt
           rustup default "$RUST_VERSION"
           cargo --version
       - name: Restore the Cargo registry cache
+        if: matrix.leg == 'check'
         uses: actions/cache/restore@v6.1.0
         with:
           path: |
@@ -255,17 +266,42 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-registry-
       - name: cargo fmt
+        if: matrix.leg == 'check'
         working-directory: ${{ matrix.dir }}
         run: cargo fmt --all --check
       - name: cargo clippy
+        if: matrix.leg == 'check'
         working-directory: ${{ matrix.dir }}
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: cargo test
+        if: matrix.leg == 'check'
         working-directory: ${{ matrix.dir }}
         run: cargo test --locked --workspace
-      - name: Build every runtime image stage
+      - name: Name the layer cache scope
+        if: matrix.leg == 'image'
+        id: scope
         env:
           DIR: ${{ matrix.dir }}
+        run: echo "scope=rust-${DIR//\//-}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+        id: buildx
+        if: matrix.leg == 'image'
+      # Builds the `builder` stage (dependencies, then the workspace) into the builder's cache
+      # and the type=gha layer cache; nothing is loaded. The runtime stages below reuse it.
+      - uses: docker/build-push-action@v7
+        if: matrix.leg == 'image'
+        with:
+          context: ${{ matrix.dir }}
+          file: ${{ matrix.dir }}/Containerfile
+          target: builder
+          push: false
+          cache-from: type=gha,scope=${{ steps.scope.outputs.scope }}
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('type=gha,mode=min,compression=zstd,compression-level=9,scope={0}', steps.scope.outputs.scope) || '' }}
+      - name: Build every runtime image stage
+        if: matrix.leg == 'image'
+        env:
+          DIR: ${{ matrix.dir }}
+          BUILDER: ${{ steps.buildx.outputs.name }}
         run: |
           stages="$(python3 scripts/ci_changed_projects.py rust-targets "$DIR" | tr -d ' ' | tr ',' ' ')"
           [ -n "$stages" ] || { echo "::error::no runtime stages found in $DIR"; exit 1; }
@@ -276,10 +312,14 @@ jobs:
             echo "|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
           for stage in $stages; do
-            docker build --target "$stage" -t "cndp-rust-ci/$stage" -f "$DIR/Containerfile" "$DIR"
+            docker buildx build --builder "$BUILDER" --load --target "$stage" \
+              -t "cndp-rust-ci/$stage" -f "$DIR/Containerfile" "$DIR"
             image_bytes="$(docker image inspect -f '{{.Size}}' "cndp-rust-ci/$stage")"
             binary_bytes="$(docker run --rm --entrypoint stat "cndp-rust-ci/$stage" -c %s "/usr/local/bin/$stage")"
             echo "| $stage | $image_bytes | $binary_bytes |" >> "$GITHUB_STEP_SUMMARY"
+            # The deps stage compiles placeholder sources; a tiny binary means one shipped.
+            [ "$binary_bytes" -ge 1000000 ] \
+              || { echo "::error::$stage binary is $binary_bytes bytes (under 1000000): placeholder shipped?"; exit 1; }
           done
 
   # Fills the Cargo registry cache the rust jobs restore. Runs on a push to main only (a pull
