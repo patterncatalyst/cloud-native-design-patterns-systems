@@ -293,3 +293,4 @@ int main() {
     cndp::telemetry::shutdown();
     return 0;
 }
+// CI timing probe: one-line change.

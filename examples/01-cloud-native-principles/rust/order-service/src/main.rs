@@ -82,3 +82,4 @@ async fn shutdown_signal() {
         () = terminate => {},
     }
 }
+// CI timing probe: one-line change.
