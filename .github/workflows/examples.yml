@@ -307,7 +307,7 @@ jobs:
       - name: Fetch the locked crates of every workspace
         if: steps.lookup.outputs.cache-hit != 'true'
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup toolchain install "$RUST_VERSION" --profile minimal -c clippy,rustfmt
           rustup default "$RUST_VERSION"
           for lock in examples/*/rust/Cargo.lock; do
             (cd "$(dirname "$lock")" && cargo fetch --locked --target x86_64-unknown-linux-gnu)

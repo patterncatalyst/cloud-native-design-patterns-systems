@@ -178,7 +178,9 @@ async fn create_order(
 
     tracing::info!(
         trace_id = %telemetry::current_trace_id().unwrap_or_default(),
-        "created order id={id} customer={customer}"
+        order_id = id,
+        customer = ?customer,
+        "created order"
     );
     Ok((
         StatusCode::CREATED,

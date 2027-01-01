@@ -72,6 +72,12 @@ class RustSelection(unittest.TestCase):
         self.assertEqual(sel["rust"], set())
         self.assertEqual(sel["cpp"], set())
 
+    def test_compose_file_selects_compose_but_not_the_workspace(self) -> None:
+        # Same as the cpp kind: the compose job checks the file; no image rebuild.
+        sel = ccp.select_for_changes([f"{RUST_05}/compose.yaml"])
+        self.assertEqual(sel["compose"], {f"{RUST_05}/compose.yaml"})
+        self.assertEqual(sel["rust"], set())
+
 
 if __name__ == "__main__":
     unittest.main()

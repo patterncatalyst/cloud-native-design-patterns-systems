@@ -54,6 +54,8 @@ The consumer runs with `enable.auto.commit=false` and `auto.offset.reset=earlies
 | `Skip` | Malformed JSON or missing `id` | Log a warning, commit the offset, move on |
 | `Retry` | Database error | Keep the offset uncommitted and try the same record again after one second |
 
+Every database error counts as `Retry`, as in the C++ consumers, so a permanent failure such as a missing table holds the partition until the database is fixed. Routing such records to a dead-letter topic is the usual next step and is left out here to keep the example small.
+
 If shutdown arrives while a record is being retried, the offset stays uncommitted and Kafka redelivers the record to the next instance. Because the insert is idempotent, redelivery is safe.
 
 ### Trace context in Kafka headers
