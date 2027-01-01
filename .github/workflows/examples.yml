@@ -203,19 +203,22 @@ jobs:
   # Rust workspaces (examples/NN-*/rust). Each workspace runs as two parallel legs, so the
   # wall clock is the slower leg, not the sum:
   #   check: fmt, clippy and tests on the runner (dev profile, cheap feedback).
-  #   image: builds the `builder` stage of the Containerfile once (its `deps` stage holds the
-  #          compiled dependencies), then builds every runtime stage from that builder's cache.
+  #   image: one `docker/bake-action` build of every runtime stage (the `deps` stage holds the
+  #          compiled dependencies); the stages share the builder and deps layers.
   # Like the cpp job, it does not bring the compose stack up: `compose` only runs
   # `config -q`, and verify.sh is run on the host, so nothing here starts the stack twice.
   # Caches: every run restores, only a push to main writes:
-  #   - BuildKit layers (type=gha, mode=min, zstd level 9), one scope per workspace, image
-  #     leg only. The exported builder stage carries the `deps` layer, so a source-only
-  #     change does not recompile the dependencies. A Cargo.toml or Cargo.lock change does.
+  #   - BuildKit layers (type=gha, mode=max, zstd level 9), one scope per workspace, image
+  #     leg only, exported by the bake build of the runtime targets. mode=max is needed
+  #     because the builder and deps layers are intermediate there. A source-only change
+  #     does not recompile the dependencies. A Cargo.toml or Cargo.lock change does.
   #   - Crate registry: restored by the check leg (PR and main alike), written only by
   #     `warm-cargo` on a push to main. Nothing caches target/.
   #   - Budget (estimates, measure with `gh cache list --key index-rust-` after the first
-  #     main run): shared base layers 0.32 GB, 01 about 0.21 GB, 05 about 0.25 GB. With the
-  #     2.0 GB above, the new typical total is about 2.8 GB (guideline 4 GB). Bound about
+  #     main run): shared base layers 0.32 GB, 01 about 0.21 GB, 05 about 0.25 GB. mode=max
+  #     adds only the small runtime layers to what the r3.2 builder-target export held through the
+  #     FROM chain, so the sizes stay about the same. With the 2.0 GB above, the new typical
+  #     total is about 2.8 GB (guideline 4 GB). Bound about
   #     4.1 GB: a Cargo.lock change leaves a superseded dependency layer for up to 7 days.
   # RUST_VERSION must equal the channel in rust-toolchain.toml and the tag in the
   # Containerfile FROM line; the first step of both legs fails the job when they differ.
@@ -287,34 +290,76 @@ jobs:
       - uses: docker/setup-buildx-action@v4
         id: buildx
         if: matrix.leg == 'image'
-      # Builds the `builder` stage (dependencies, then the workspace) into the builder's cache
-      # and the type=gha layer cache; nothing is loaded. The runtime stages below reuse it.
-      - uses: docker/build-push-action@v7
+      # One bake definition with a target per runtime stage, so a single buildx invocation
+      # builds them all and shares the builder and deps layers. The definition is JSON built by
+      # python, so no matrix value is interpolated into it by the shell.
+      - name: Write the bake definition
+        if: matrix.leg == 'image'
+        id: bakefile
+        env:
+          DIR: ${{ matrix.dir }}
+          SCOPE: ${{ steps.scope.outputs.scope }}
+          WRITE_CACHE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          d = os.environ["DIR"]
+          scope = os.environ["SCOPE"]
+          stages = subprocess.check_output(
+              ["python3", "scripts/ci_changed_projects.py", "rust-targets", d], text=True
+          ).replace(" ", "").strip().split(",")
+          stages = [x for x in stages if x]
+          if not stages:
+              raise SystemExit("::error::no runtime stages found in " + d)
+          # mode=max: the exported results are the runtime images, so the builder and deps
+          # layers are intermediate and mode=min would leave them out of the cache.
+          write = os.environ["WRITE_CACHE"] == "true"
+          cache_to = ["type=gha,mode=max,compression=zstd,compression-level=9,scope=" + scope] if write else []
+          targets = {
+              s: {
+                  "context": d,
+                  "dockerfile": "Containerfile",
+                  "target": s,
+                  "tags": ["cndp-rust-ci/" + s],
+                  "cache-from": ["type=gha,scope=" + scope],
+                  # Only the first target writes: one scope keeps one index, so several
+                  # writers would race, and every chain already holds builder and deps.
+                  "cache-to": cache_to if s == stages[0] else [],
+              }
+              for s in stages
+          }
+          doc = {"group": {"default": {"targets": stages}}, "target": targets}
+          path = os.path.join(os.environ["RUNNER_TEMP"], "rust-bake.json")
+          with open(path, "w") as f:
+              json.dump(doc, f, indent=2)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("file=" + path + "\n")
+              f.write("stages=" + " ".join(stages) + "\n")
+          PY
+      # bake-action runs buildx with the runner's ACTIONS_* environment, as build-push-action
+      # does, so type=gha works here. One bake build reads the cache for every stage; a separate
+      # `docker buildx build` in a run: step has no token and rebuilt the dependencies
+      # whenever the layers were all cache hits (run 53172698707).
+      - uses: docker/bake-action@v7
         if: matrix.leg == 'image'
         with:
-          context: ${{ matrix.dir }}
-          file: ${{ matrix.dir }}/Containerfile
-          target: builder
-          push: false
-          cache-from: type=gha,scope=${{ steps.scope.outputs.scope }}
-          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('type=gha,mode=min,compression=zstd,compression-level=9,scope={0}', steps.scope.outputs.scope) || '' }}
-      - name: Build every runtime image stage
+          source: .
+          files: ${{ steps.bakefile.outputs.file }}
+          load: true
+          builder: ${{ steps.buildx.outputs.name }}
+      - name: Report the image sizes
         if: matrix.leg == 'image'
         env:
           DIR: ${{ matrix.dir }}
-          BUILDER: ${{ steps.buildx.outputs.name }}
+          STAGES: ${{ steps.bakefile.outputs.stages }}
         run: |
-          stages="$(python3 scripts/ci_changed_projects.py rust-targets "$DIR" | tr -d ' ' | tr ',' ' ')"
-          [ -n "$stages" ] || { echo "::error::no runtime stages found in $DIR"; exit 1; }
           {
             echo "### Images for \`$DIR\`"
             echo
             echo "| stage | image bytes | binary bytes |"
             echo "|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-          for stage in $stages; do
-            docker buildx build --builder "$BUILDER" --load --target "$stage" \
-              -t "cndp-rust-ci/$stage" -f "$DIR/Containerfile" "$DIR"
+          for stage in $STAGES; do
             image_bytes="$(docker image inspect -f '{{.Size}}' "cndp-rust-ci/$stage")"
             binary_bytes="$(docker run --rm --entrypoint stat "cndp-rust-ci/$stage" -c %s "/usr/local/bin/$stage")"
             echo "| $stage | $image_bytes | $binary_bytes |" >> "$GITHUB_STEP_SUMMARY"
