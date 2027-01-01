@@ -216,7 +216,7 @@ jobs:
   #     `warm-cargo` on a push to main. Nothing caches target/.
   #   - Budget (estimates, measure with `gh cache list --key index-rust-` after the first
   #     main run): shared base layers 0.32 GB, 01 about 0.21 GB, 05 about 0.25 GB. mode=max
-  #     adds only the small runtime layers to what mode=min already exported through the
+  #     adds only the small runtime layers to what the r3.2 builder-target export held through the
   #     FROM chain, so the sizes stay about the same. With the 2.0 GB above, the new typical
   #     total is about 2.8 GB (guideline 4 GB). Bound about
   #     4.1 GB: a Cargo.lock change leaves a superseded dependency layer for up to 7 days.
@@ -322,7 +322,9 @@ jobs:
                   "target": s,
                   "tags": ["cndp-rust-ci/" + s],
                   "cache-from": ["type=gha,scope=" + scope],
-                  "cache-to": cache_to,
+                  # Only the first target writes: one scope keeps one index, so several
+                  # writers would race, and every chain already holds builder and deps.
+                  "cache-to": cache_to if s == stages[0] else [],
               }
               for s in stages
           }
@@ -334,8 +336,8 @@ jobs:
               f.write("file=" + path + "\n")
               f.write("stages=" + " ".join(stages) + "\n")
           PY
-      # bake-action hands the GitHub cache token to buildx, as build-push-action does, so
-      # type=gha works here. One bake build reads the cache for every stage; a separate
+      # bake-action runs buildx with the runner's ACTIONS_* environment, as build-push-action
+      # does, so type=gha works here. One bake build reads the cache for every stage; a separate
       # `docker buildx build` in a run: step has no token and rebuilt the dependencies
       # whenever the layers were all cache hits (run 53172698707).
       - uses: docker/bake-action@v7
