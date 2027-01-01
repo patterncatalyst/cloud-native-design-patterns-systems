@@ -1,0 +1,124 @@
+Host: a 16-core x86-64 laptop-class machine, Linux, Docker 29.10 with BuildKit 0.35 (containerd image store), measured 2026-12-31 to 2027-01-01. CI runner for the CI rows: `ubuntu-latest` (4 vCPU).
+
+# R3 Rust pilot: go/no-go measurements
+
+Status: local rows (M1) filled. CI rows 1 to 4, 7 and 14 (M2 to M4) stay blank until the PR has run. Row 15 is the owner's.
+
+## Gate table
+
+C++ is `examples/NN/cpp`, Rust is `examples/NN/rust`. All durations are the median of 3 runs with the range in parentheses. Sizes are bytes / 10^6 (MB). For 05, "os / sh / nc" means order-service / shipping-consumer / notification-consumer.
+
+| # | Metric | 01 C++ | 01 Rust | 05 C++ | 05 Rust | Suggested threshold (owner decides) |
+|---|---|---|---|---|---|---|
+| 1 | CI cold, per workspace (wall clock / runner-minutes) | 19m08s (run 52783062308) | (CI) | 22m01s / 63m | (CI) | Rust ≤ C++, and ≤ 15 min |
+| 2 | Cold step breakdown | n/a | (CI) | n/a | (CI) | image build ≤ 60% of the job |
+| 3 | CI warm, nothing changed | 34s | (CI) | 34 to 38s | (CI) | informational: Rust always compiles |
+| 4 | CI warm, source changed | (CI) | (CI) | (CI) | (CI) | Rust ≤ 1.5× C++ |
+| 5 | Local cold build (seconds) | **577.4** (570.7 to 586.6) | **47.8** (47.3 to 56.3) | **562.6** (557.9 to 566.8), 3 targets summed | **78.5** (73.1 to 79.9), 3 targets summed | informational |
+| 6 | Local warm build, source changed (seconds) | **10.9** (10.8 to 13.6) | **9.4** (9.4 to 10.0) | **7.7** (7.6 to 8.6) | **10.3** (9.4 to 10.3) | Rust ≤ 2 min: met (about 10 s) |
+| 7 | Dependency cache size | (CI) | (CI) | (CI) | (CI) | Rust total ≤ 300 MB, projected for 18 workspaces |
+| 8a | Image size, total (uncompressed) | **149.27 MB** | **135.05 MB** | os 153.53 / sh 150.00 / nc 150.00 MB (sum 453.53) | os 138.78 / sh 138.53 / nc 138.53 MB (sum 415.83) | |
+| 8b | Image size, app bytes (total minus base) | **21.56 MB** | **7.79 MB** | os 25.81 / sh 22.28 / nc 22.28 MB (sum 70.37) | os 11.52 / sh 11.27 / nc 11.27 MB (sum 34.06) | Rust ≤ C++ × 1.2: met (Rust is 0.36× and 0.48×) |
+| 8c | Image size, compressed (`docker save \| gzip`) | 41.06 MB | 36.99 MB | os 42.25 / sh 41.14 / nc 41.14 MB | os 38.03 / sh 37.94 / nc 37.94 MB | |
+| 9 | Binary size (stripped) | 15.04 MB | 5.39 MB | os 18.10 / sh 15.69 / nc 15.69 MB | os 8.08 / sh 7.92 / nc 7.92 MB | informational |
+| 10a | Idle RSS after verify, `VmRSS` of PID 1 (MiB) | **13.0** (12.9 to 13.0) | **8.0** (7.9 to 8.2) | os **14.9** (14.8 to 14.9) / sh **13.0** (12.9 to 13.1) / nc **13.1** (12.9 to 13.1) | os **10.7** (10.5 to 10.8) / sh **10.6** (10.6 to 10.8) / nc **10.8** (10.7 to 10.9) | informational |
+| 10b | Idle RSS after verify, `docker stats` MemUsage (MiB), first method | 3.3 / 4.0 / 2.9 | 3.5 / 3.4 / 3.4 | see raw data | see raw data | informational, unreliable (see notes) |
+| 11 | Dependency count | 31 (16 requires + 15 build_requires) | 202 (`Cargo.lock` `name =` entries, includes the workspace crate) | os 32 / sh 28 / nc 28 (three separate locks, 15 build tools in each) | 220 (one lock, includes 4 workspace crates) | informational |
+| 12 | Source lines (`wc -l` of `src/**`) | 494 | 626 | 1002 (408 + 297 + 297) | 1212 (events 683, order-service 495, shipping 17, notification 17) | informational |
+| 13 | verify.sh `==> Results:` line | 13 passed, 0 failed (3 of 3 runs) | 13 passed, 0 failed (3 of 3 runs) | 10 passed, 0 failed (3 of 3 runs) | 10 passed, 0 failed (3 of 3 runs) | must equal C++: met |
+| 14 | Projected bulk-port cost | | | | | all-selected wall ≤ C++; budget ≤ 4 GB typical (needs rows 1 and 7) |
+| 15 | Owner decision | | | | | GO / NO-GO / GO with changes |
+
+Additional local observations:
+- `docker compose up -d --no-build --wait` (postgres, lgtm and the service, or with kafka for 05) to healthy: 01 Rust 12.0 to 12.2 s, 01 C++ 12.0 to 17.4 s, 05 Rust 11.9 to 12.1 s, 05 C++ 12.0 to 12.4 s. The time is dominated by the shared lgtm, postgres and kafka health checks, so it does not separate the two stacks.
+- Stop logs: no `panicked` lines in the compose logs for any of the four stacks after verify.sh.
+- The Rust order-service is 8 MB idle RSS against 13 MB for C++ in 01, and 10.7 against 14.9 MB in 05.
+
+## Method
+
+Everything runs on an otherwise idle Docker host: one stack at a time, `docker compose down -v` between runs, `docker compose ls` empty before and after. Background load on the machine during the runs was a load average around 4 from unrelated processes, so small differences (under about 2 s on warm builds) are noise.
+
+**What "cold" means, applied to both stacks.** Each cold run creates a brand-new builder (`docker buildx create --driver docker-container`) and removes it afterwards. A new builder has no layer cache and no cache-mount contents. That matters because both stacks keep dependencies in BuildKit cache mounts:
+- C++: `cndp-conan2` (the Conan home, shared by every C++ service that uses that builder).
+- Rust: `cndp-cargo-registry` and `cndp-rust-NN-target`.
+
+`--no-cache` alone does not empty cache mounts, so it was not used. A fresh builder does the same job for both stacks without editing Containerfiles and without pruning any shared cache. A cold run therefore includes pulling the base images, the apt or dnf installs, the toolchain download where there is one (CMake, Ninja, Conan from pip), every dependency download (ConanCenter, crates.io), and a full compile of every dependency (libpq and Drogon and OpenTelemetry C++ for C++; about 175 crates plus the rdkafka C library for Rust). The C++ build also runs `ctest` in the builder stage; the Rust image build does not run tests (they run on the CI runner). The export was `--load` into the local image store, and that time is inside every measurement.
+
+**Commands.** `docker buildx build --builder <fresh> -f <Containerfile> [--target <stage>] --load -t <tag> <context>`, timed with `date`.
+- 01: one target per stack.
+- 05 C++: the three services in sequence, each with its own Containerfile and context. They share one `cndp-conan2` mount inside the builder, so shipping and notification only compile their own code (8 to 11 s each) after order-service has built the dependencies.
+- 05 Rust: the three stages in sequence from one Containerfile. The builder stage is layer-cached after the first, so the second and third targets cost 1 to 2 s each.
+- The 05 cold number is the sum of the three targets. Per-target numbers are in the raw data below.
+
+**Warm rebuild.** On the same builder right after its cold build, one comment line was appended to the main source file (`src/main.cpp` for 01 C++, `order-service/src/main.rs` for Rust, `order-service/src/main.cpp` for 05 C++), the `order-service` target was rebuilt, and the file was restored from a copy (md5 of all four files verified unchanged; git status clean). For 05 only the order-service target is rebuilt on both stacks, the realistic "edit one service" case. The dependency layers stay cached for C++ (the Conan layer) and for Rust (the cache mounts), so the rebuild is the application compile only. For Rust the log shows a single `Compiling order-service` and about 9 s of release compile.
+
+**Runtime rows (8, 9, 10, 13).** The images built by the cold runs were tagged `r3m1/*` and started through the real `compose.yaml` files with a temporary override file that sets `image:` and `pull_policy: never`, so the compose service definitions, ports, container names, health checks and environment are the repository's. `docker compose up -d --no-build --wait`, then `verify.sh` from the example directory, then a 10 s settle, then measurement, then `docker compose down -v`. Three full cycles per stack.
+
+**Sizes.** `docker image inspect -f '{{.Size}}'` for total. App bytes is total minus the base image size (`ubi-minimal:10.2-1791444377` is 127,717,940 bytes for C++, `ubi-minimal:10.3-1797938795` is 127,257,251 bytes for Rust). Compressed is `docker save <img> | gzip -c | wc -c`. Binary size is `stat -c %s` on `/usr/local/bin/<bin>` inside the image.
+
+**RSS.** The template names `docker stats --no-stream`. On this host (cgroup v2, containerd image store) it reported 2.9 to 11.5 MiB for processes whose `VmRSS` is 8 to 15 MB, and the numbers moved by 3× between identical runs (for example the 05 C++ notification-consumer read 11.5, 3.0 and 2.9 MiB), because it subtracts file-backed pages and reads a counter that lags after the verify.sh restarts. So the table uses `VmRSS` of PID 1 from `/proc/1/status` inside each container (`docker exec <c> grep VmRSS /proc/1/status`) as the primary figure, taken in a second set of three cycles using the same method as above. The `docker stats` values from the first set are kept in the raw data. Each of the 3 runs gave values inside the ranges shown.
+
+**Counts.** Rust dependencies: `grep -c '^name = ' Cargo.lock`. C++ dependencies: `requires` plus `build_requires` per `conan.lock` (for 05 each service has its own lock, and the 15 build tools repeat). Source lines: `wc -l` over `src/**` (`.cpp`, `.hpp`, `.rs`), which counts blank and comment lines.
+
+## Reading the numbers
+
+- A cold local build is about 12× faster for Rust in 01 (48 s against 577 s) and about 7× faster in 05 (79 s against 563 s). Most of the C++ time is compiling libpq and the Conan dependency closure from source, and the C++ image build also runs `ctest`; C++ CI normally restores a Conan cache, so these cold figures are the worst case for C++.
+- Warm rebuilds after a one-line source change are equal within noise: 8 to 11 s for all four. Both are far under the 2-minute threshold.
+- Rust images are 14 MB smaller in 01 and about 12 MB smaller per 05 service. App bytes are about a third to a half of the C++ app bytes. The binaries are about a third to a half of the C++ binaries.
+- Idle memory is lower for Rust: 8 against 13 MB in 01, and 10.7 against 13 to 15 MB in 05.
+- The Rust lock files are larger (202 and 220 packages against 31 and 32 per C++ service), a result of crates being counted individually where Conan counts a few large libraries. Source is about 25% larger in 01 and 20% larger in 05, counting the shared `events` library once.
+- Not measured here, and where Rust could still lose: the CI cold run. It compiles on the runner for clippy and test, and again in the image, with no persistent target cache; rows 1 to 4 decide that.
+
+## Not measured locally
+
+- Rows 1 to 4, 7 and 14: CI or derived from CI, filled after the PR (M2 to M4).
+- Startup-to-healthy per service: the template does not list it, and with `compose up --wait` it is dominated by lgtm, postgres and kafka health checks. The whole-stack time is in the observations above.
+- `docker stats` per-container memory could not be made stable on this host; `VmRSS` is used instead.
+
+## Raw data
+
+Per-run numbers (seconds for builds, `/proc` kB for RSS). Logs and the scripts are kept outside the repo.
+
+Cold builds (per target, then the sum used above):
+
+| Stack | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| 01 Rust | 56.3 | 47.8 | 47.3 |
+| 01 C++ | 586.6 | 570.7 | 577.4 |
+| 05 Rust (os + sh + nc) | 70.9 + 1.2 + 1.0 = 73.1 | 75.7 + 1.6 + 1.2 = 78.5 | 77.1 + 1.5 + 1.3 = 79.9 |
+| 05 C++ (os + sh + nc) | 541.3 + 8.5 + 8.1 = 557.9 | 541.4 + 11.3 + 9.9 = 562.6 | 550.1 + 8.6 + 8.1 = 566.8 |
+
+Warm builds (order-service, one-line source change):
+
+| Stack | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| 01 Rust | 10.0 | 9.4 | 9.4 |
+| 01 C++ | 10.9 | 13.6 | 10.8 |
+| 05 Rust | 9.4 | 10.3 | 10.3 |
+| 05 C++ | 7.7 | 8.6 | 7.6 |
+
+`VmRSS` in kB after verify.sh plus 10 s:
+
+| Stack | Service | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|---|
+| 01 Rust | order-service | 8116 | 8200 | 8364 |
+| 01 C++ | order-service | 13180 | 13336 | 13316 |
+| 05 Rust | order-service | 10908 | 10784 | 11024 |
+| 05 Rust | shipping-consumer | 11056 | 10900 | 10828 |
+| 05 Rust | notification-consumer | 11016 | 11200 | 11004 |
+| 05 C++ | order-service | 15300 | 15260 | 15176 |
+| 05 C++ | shipping-consumer | 13176 | 13264 | 13416 |
+| 05 C++ | notification-consumer | 13216 | 13412 | 13408 |
+
+`docker stats` MemUsage in MiB (first set of cycles, see the RSS note):
+
+| Stack | Service | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|---|
+| 01 Rust | order-service | 3.52 | 3.40 | 3.40 |
+| 01 C++ | order-service | 3.35 | 3.98 | 2.90 |
+| 05 Rust | order-service | 4.85 | 4.65 | 4.59 |
+| 05 Rust | shipping-consumer | 5.55 | 4.84 | 4.58 |
+| 05 Rust | notification-consumer | 9.41 | 4.82 | 4.83 |
+| 05 C++ | order-service | 9.47 | 6.49 | 2.98 |
+| 05 C++ | shipping-consumer | 7.39 | 6.61 | 2.85 |
+| 05 C++ | notification-consumer | 11.52 | 3.01 | 2.87 |

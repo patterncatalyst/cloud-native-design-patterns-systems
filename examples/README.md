@@ -10,11 +10,11 @@ See [PREREQUISITES.md](PREREQUISITES.md) for setup instructions.
 
 | # | Pattern | Implementation | Infra | Complexity |
 |---|---------|----------------|-------|------------|
-| 01 | [Cloud-Native Principles](01-cloud-native-principles/) | C++ | Postgres, LGTM | Simple |
+| 01 | [Cloud-Native Principles](01-cloud-native-principles/) | C++, Rust | Postgres, LGTM | Simple |
 | 02 | [Communications](02-communications/) | C++ | Postgres, Kafka, LGTM | Medium |
 | 03 | [Composition](03-composition/) | C++ | Postgres, LGTM | Medium |
 | 04 | [Data](04-data/) | C++ | Postgres, LGTM | Simple |
-| 05 | [Event-Driven Architecture](05-event-driven/) | C++ | Postgres, Kafka, LGTM | Medium |
+| 05 | [Event-Driven Architecture](05-event-driven/) | C++, Rust | Postgres, Kafka, LGTM | Medium |
 | 06 | [Stream Processing](06-stream-processing/) | C++ | Postgres, Kafka, LGTM | Medium |
 | 09 | [API Registry](09-api-registry/) | Config only | Apicurio, LGTM | Simple |
 | 11 | [Observability](11-observability/) | C++ | Postgres, Kafka, LGTM | Complex |
@@ -51,6 +51,11 @@ xdg-open http://localhost:3000
 # Tear down
 cd cpp && docker compose down -v
 ```
+
+Examples 01 and 05 also ship a `rust/` implementation with the same API and the same
+`verify.sh`. Use `cd 05-event-driven/rust` in place of `cd 05-event-driven/cpp`. The two
+implementations share ports and container names, so run one at a time. Tear the Rust stack
+down with `cd rust && docker compose down -v`.
 
 ## Shared infrastructure
 

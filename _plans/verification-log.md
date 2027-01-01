@@ -16,6 +16,9 @@ reader-facing chapters now carry a `## Build, run, observe` section (the former
 the run records stay here. The `plans` collection is `output: false`, so this
 file is not published. Each entry is the footer text verbatim as it last stood.
 
+## R3: Rust pilot (2026-12-31)
+`examples/01-cloud-native-principles/rust` verify.sh passed 13, failed 0. `examples/05-event-driven/rust` verify.sh passed 10, failed 0. Tempo holds traces for 01 (order-service) and 05 (order-service and shipping-consumer). No `panicked` line appears in the logs on stop. The C++ examples 01 (13/13) and 05 (10/10) were re-run the same day and are unaffected. Cargo gates are green: 11 tests in 01 and 23 tests in 05. The images run as uid 1001, gid 0. The highest GLIBC symbol needed is 2.34 against runtime glibc 2.39, and the only NEEDED libraries are libc, libm, libgcc_s and ld-linux.
+
 ## 00-setting-up.md
 conceptual chapter; no runnable code. The patterns named here are defined and applied in their own chapters, where the code ships with a runnable example per language.
 

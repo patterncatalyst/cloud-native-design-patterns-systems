@@ -17,10 +17,10 @@ credentials, and the container naming convention.
 
 | Concept | Where | What |
 |---------|-------|------|
-| Env-based config | environment variables | `DATABASE_URL`, `KAFKA_BOOTSTRAP`, `SERVICE_VERSION` — one image, many environments |
+| Env-based config | environment variables | `PG_CONNINFO`, `PG_POOL_SIZE`, `SERVICE_VERSION`: one image, many environments |
 | Liveness probe | `/healthz` | Always returns ok if the process is up — never checks dependencies |
 | Readiness probe | `/readyz` | Checks the database — answers 503 with `"status":"down"` when DB is down, 200 when it recovers |
-| OTel instrumentation | auto-instrumented | Traces and metrics sent to the LGTM stack |
+| OTel instrumentation | one server span per request | Traces sent to the LGTM stack (no metrics) |
 
 ## Architecture
 
@@ -28,11 +28,23 @@ credentials, and the container naming convention.
 
 ## Run it
 
-Start the stack:
+The example ships two implementations that serve the same API and share one `verify.sh`:
+[`cpp/`](cpp/README.md) (C++23) and [`rust/`](rust/README.md) (Rust 1.101.0). Start either one:
+
+C++:
 
 ```bash
 cd cpp && docker compose up -d --build --wait
 ```
+
+Rust:
+
+```bash
+cd rust && docker compose up -d --build --wait
+```
+
+Both use the same ports and container names, so run one at a time and stop it with
+`docker compose down -v` before starting the other.
 
 Wait for all services to report healthy:
 
@@ -68,10 +80,10 @@ curl -s localhost:8080/readyz | jq .   # → "status": "ready"
 
 ## Verify
 
-From the example root (not `cpp/`):
+From the example root (not `cpp/` or `rust/`):
 
 ```bash
-cd ..  # if you're in cpp/
+cd ..  # if you're in cpp/ or rust/
 ./verify.sh
 ```
 
@@ -81,7 +93,6 @@ Open Grafana at http://localhost:3000 and explore:
 
 - **Tempo** — traces for each HTTP request
 - **Loki** — structured logs from the order-service
-- **Prometheus** — HTTP request metrics (duration, count)
 
 ## Ports
 

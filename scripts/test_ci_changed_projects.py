@@ -37,5 +37,47 @@ class Selection(unittest.TestCase):
         self.assertEqual(sel["cpp"], {"examples/16-websockets/cpp/ws-server"})
 
 
+RUST_05 = "examples/05-event-driven/rust"
+RUST_01 = "examples/01-cloud-native-principles/rust"
+
+
+class RustSelection(unittest.TestCase):
+    def test_member_source_change_selects_the_workspace_and_no_cpp(self) -> None:
+        sel = ccp.select_for_changes([f"{RUST_05}/order-service/src/main.rs"])
+        self.assertEqual(sel["rust"], {RUST_05})
+        self.assertEqual(sel["cpp"], set())
+
+    def test_cargo_lock_change_selects_the_workspace(self) -> None:
+        self.assertEqual(ccp.select_for_changes([f"{RUST_05}/Cargo.lock"])["rust"], {RUST_05})
+
+    def test_containerfile_and_toolchain_select_the_workspace(self) -> None:
+        for name in ("Containerfile", "rust-toolchain.toml"):
+            with self.subTest(name=name):
+                self.assertEqual(ccp.select_for_changes([f"{RUST_01}/{name}"])["rust"], {RUST_01})
+
+    def test_cpp_source_change_selects_no_rust(self) -> None:
+        sel = ccp.select_for_changes(["examples/05-event-driven/cpp/order-service/src/main.cpp"])
+        self.assertEqual(sel["rust"], set())
+
+    def test_select_everything_holds_both_workspaces(self) -> None:
+        self.assertEqual(ccp.select_everything()["rust"], {RUST_01, RUST_05})
+
+    def test_rust_targets_lists_binaries_in_member_order(self) -> None:
+        self.assertEqual(ccp.rust_targets(RUST_05),
+                         "order-service, shipping-consumer, notification-consumer")
+        self.assertEqual(ccp.rust_targets(RUST_01), "order-service")
+
+    def test_readme_selects_nothing(self) -> None:
+        sel = ccp.select_for_changes([f"{RUST_05}/README.md"])
+        self.assertEqual(sel["rust"], set())
+        self.assertEqual(sel["cpp"], set())
+
+    def test_compose_file_selects_compose_but_not_the_workspace(self) -> None:
+        # Same as the cpp kind: the compose job checks the file; no image rebuild.
+        sel = ccp.select_for_changes([f"{RUST_05}/compose.yaml"])
+        self.assertEqual(sel["compose"], {f"{RUST_05}/compose.yaml"})
+        self.assertEqual(sel["rust"], set())
+
+
 if __name__ == "__main__":
     unittest.main()

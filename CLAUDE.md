@@ -24,8 +24,8 @@ The letters J, P, Q and S are gaps left by the split; do not reuse them.
 |-----------|--------|-------|
 | R0 C++ split | done | Published 2026-12-30 as one commit; ruleset active. GC languages, Example 30 and Appendices J/P/Q/S removed; codetabs cut to C++; CI trimmed; site renamed; Example 28 Newman target ported to C++. `_plans/r0-split-plan.md` has the step table and decisions. |
 | R1 GC-prose rewrite | done | Conceptual mentions of the removed languages and frameworks that R0 left in place, plus a removed-stack CI guard. `_plans/r1-gc-prose-plan.md` has the rule, per-site table and step table. |
-| R1b WebSockets + protobuf | in progress | Example 16 sends a versioned protobuf `Envelope` in binary frames with `type` dispatch and groups (the role SignalR played), with new `verify.sh` checks; Appendix C's protobuf section grows a C++ tab. Rust maps it onto axum WebSockets + prost in R7 (no maintained SignalR server exists for Rust). Plan: `_plans/r1b-websockets-protobuf-plan.md`. |
-| R3+ Rust | planned | Rust pilot (01 and 05) is the go/no-go gate, then the bulk port, per `_plans/rust-plan.md` (crate stack table, iteration plan, risks). R4 adds Rust rules to lgtm-idiomatic-review in lgtm-skills before the bulk port. |
+| R1b WebSockets + protobuf | done (PR #2) | Example 16 sends a versioned protobuf `Envelope` in binary frames with `type` dispatch and groups (the role SignalR played), with new `verify.sh` checks; Appendix C's protobuf section grows a C++ tab. Rust maps it onto axum WebSockets + prost in R7 (no maintained SignalR server exists for Rust). Plan: `_plans/r1b-websockets-protobuf-plan.md`. |
+| R3+ Rust | R3 in progress | 01 and 05 ported and verified locally (13/13, 10/10); measurements and the owner's go/no-go pending. The pilot is the go/no-go gate (`_plans/r3-rust-pilot-plan.md`), then the bulk port, per `_plans/rust-plan.md` (crate stack table, iteration plan, risks). R4 adds Rust rules to lgtm-idiomatic-review in lgtm-skills before the bulk port. |
 | R8 OpenShift Local | planned | Restores Appendix S and `examples/05-event-driven/openshift/` for C++ and Rust from the original repo's commit `e1e2c9b`. Until then OpenShift rules are not carried here. |
 
 Examples flip to **verified** (record in `_plans/verification-log.md`) only after their `verify.sh`
@@ -41,11 +41,11 @@ required checks are summary jobs that always report:
 |-------|----------|--------|
 | `site` | `pages.yml` | Jekyll build (deploys only on a push to main) |
 | `content-ok` | `content.yml` | `scripts/validate_site.py` (the "Validate before commit" rules, including the positional and stale-stack checks over `lgtm-presentation/`, the removed-stack and fence-language checks), voice scan, ban tier (`scripts/voice-scan.sh`), `scripts/deck_text.py --check` (the deck text copies), and the `host-ids` leak scan |
-| `examples-ok` | `examples.yml` | needs the jobs `cpp`, `compose`, `scripts` and `k8s` |
+| `examples-ok` | `examples.yml` | needs the jobs `cpp`, `rust`, `warm-cargo`, `compose`, `scripts` and `k8s` |
 
 Workflows trigger on `push: branches: [main]` plus `pull_request:` (no `paths:` filters).
 `examples.yml` selects projects with `scripts/ci_changed_projects.py` (`--base origin/main` for a
-diff, `--all` for the full set: 32 C++ projects). Run `python3 scripts/validate_site.py` and
+diff, `--all` for the full set: 32 C++ projects, 2 Rust workspaces). Run `python3 scripts/validate_site.py` and
 `scripts/voice-scan.sh` before committing doc changes. Work on a branch, open a PR, wait for the
 three checks, squash-merge.
 
@@ -63,7 +63,8 @@ examples/
       Containerfile  # or per-service Containerfiles inside service dirs
       conanfile.py, conan.lock, CMakeLists.txt
       <service code>
-    rust/            # joins from R3 onward: same API contract, same verify.sh
+    rust/            # present for 01 and 05 so far (rest from the bulk port): same API contract,
+                     # same verify.sh; virtual Cargo workspace, Containerfile, compose.yaml
 ```
 
 Example 28 (Newman runner) targets a small Drogon + libpq order service in `examples/28-newman/cpp/`
@@ -111,7 +112,13 @@ is saved; on a main miss the builder stage is forced to run so the cache mount i
 BuildKit layers are `type=gha,mode=min`. Budget: Conan 21 x 80 MB typical (135 MB largest), layers
 0.25 GB, Pages 0.05 GB; typical about 2.0 GB, bound about 3.1 GB, peak about 6 GB when a Conan key bump
 or bulk lock change leaves superseded entries (they age out after 7 days unused). Re-measure with
-`gh cache list --key Linux-conan2-` after the first main run of this edition. Cargo joins the budget in R3.
+`gh cache list --key Linux-conan2-` after the first main run of this edition.
+Cargo is one entry for all Rust workspaces: key prefix `Linux-cargo-registry-` plus a hash of
+`examples/*/rust/Cargo.lock`, holding the registry index, crate archives and git db. Only the
+`warm-cargo` job saves it, on a push to `main`; PR jobs restore only. Rust has no `type=gha` layer
+cache. Estimated 100-150 MB for the two workspaces (under 300 MB projected for 18), so the typical
+total rises by about 0.15 GB and the bound by about 0.3 GB; measure with
+`gh cache list --key Linux-cargo-registry-` after the first main run.
 `cache-cleanup.yml` drops a PR ref's caches when the PR closes (same-repo PRs only).
 
 Check usage with `gh api repos/patterncatalyst/cloud-native-design-patterns-systems/actions/cache/usage`.
@@ -147,8 +154,21 @@ entries the current policy just wrote.
     `std::cout`/`std::cerr` only for CLI and test output.
   - Adding a Conan dependency to an existing lock uses `conan lock create --lockfile=conan.lock
     --lockfile-partial`, so the other pins stay.
-- **Rust** (from R3): crate picks and versions are in `_plans/rust-plan.md` ("Rust crate stack"); the
-  C++ stack above is the contract to match. Do not add Rust pins here until R3 settles them.
+- **Rust** (from R3): crate picks are in `_plans/rust-plan.md` ("Rust crate stack"); the C++ stack
+  above is the contract to match. Pins below are the direct dependencies in the two workspace
+  `Cargo.toml` files (01 and 05); a new crate is added there and here together.
+  - Toolchain 1.101.0 (`rust-toolchain.toml`, edition 2024, resolver 3). Builds use
+    `docker.io/library/rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de`
+    as the builder and `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` as the runtime
+    (uid 1001, gid 0). The glibc-linked binary uses symbols up to 2.34 and the runtime has 2.39.
+  - Crates: tokio 1.55.1, axum 0.8.9, tower 0.5.3, tower-http 0.7.1, http-body-util
+    0.1.5, serde 1.0.230, serde_json 1.0.158, thiserror 2.0.30, anyhow 1.0.105, tracing 0.1.45,
+    tracing-subscriber 0.3.24, opentelemetry 0.33.1, opentelemetry_sdk 0.33.1, opentelemetry-otlp
+    0.33.1, opentelemetry-http 0.33.1, tracing-opentelemetry 0.34.0, sqlx 0.9.1 (no TLS, no macros),
+    rdkafka 0.40.0 (`cmake-build` + `libz-static`, bundled librdkafka 2.16.0 from rdkafka-sys
+    4.11.1), uuid 1.30.1.
+  - Rules: commit `Cargo.lock` and pass `--locked` everywhere; manifests state three-part versions
+    with no `=`; no `query!` macros (they need a live database at compile time).
 - **Idiomatic rules that carry over:** `db/init` owns every schema; HTTP responses are DTOs, never
   serialized entities. Caching (25): a framework cache serves read-through only; the other strategies
   keep explicit Redis clients so they can report `"source"` and survive a Redis outage.
