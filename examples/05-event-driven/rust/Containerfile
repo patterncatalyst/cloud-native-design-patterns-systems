@@ -8,10 +8,11 @@
 # Debian release would not. Dependencies come from the committed Cargo.lock and every cargo
 # call uses --locked.
 #
-# The build is split into two stages before the runtime. "deps" compiles only the dependencies, including librdkafka, from
-# the manifests and placeholder sources, so Docker keeps the result as a layer. It is rebuilt
-# only when a Cargo.toml or Cargo.lock changes. "builder" starts from it and compiles the real
-# sources, so an edit to the code recompiles only this workspace's own crates.
+# The build is split into two stages before the runtime. "deps" compiles only the dependencies,
+# including librdkafka, from the manifests and placeholder sources, so Docker keeps the result
+# as a layer. It is rebuilt only when a Cargo.toml or Cargo.lock changes. "builder" starts from
+# it and compiles the real sources, so an edit to the code recompiles only this workspace's own
+# crates.
 # Runtime: ubi10/ubi-minimal, non-root (UID 1001, group 0), linked against glibc only.
 
 FROM docker.io/library/rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de AS deps
