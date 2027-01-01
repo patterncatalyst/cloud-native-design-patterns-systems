@@ -2,7 +2,7 @@ Host: a 16-core x86-64 laptop-class machine, Linux, Docker 29.10 with BuildKit 0
 
 # R3 Rust pilot: go/no-go measurements
 
-Status: all measured rows filled (local M1 on 2026-12-31, CI M2 to M4 on 2027-01-01). Row 15 is the owner's.
+Status: all measured rows filled (local M1 on 2026-12-31, CI M2 to M4 on 2027-01-01). Owner decision 2027-01-01: GO with changes (row 15).
 
 ## Gate table
 
@@ -27,7 +27,7 @@ C++ is `examples/NN/cpp`, Rust is `examples/NN/rust`. All durations are the medi
 | 12 | Source lines (`wc -l` of `src/**`) | 494 | 626 | 1002 (408 + 297 + 297) | 1212 (events 683, order-service 495, shipping 17, notification 17) | informational |
 | 13 | verify.sh `==> Results:` line | 13 passed, 0 failed (3 of 3 runs) | 13 passed, 0 failed (3 of 3 runs) | 10 passed, 0 failed (3 of 3 runs) | 10 passed, 0 failed (3 of 3 runs) | must equal C++: met |
 | 14 | Projected bulk-port cost | all-selected run wall 3m51s with 2 Rust workspaces (run 53157629248) | 18 workspaces at about 2.5 to 3.5 min each add about 45 to 65 runner-minutes per all-selected run; with 50 matrix jobs against the 20-job concurrency limit, wall clock grows by roughly one extra Rust wave (3 to 4 min) | | Cargo cache projected under 100 MiB; total stays near 1.7 GB, well under 4 GB | all-selected wall ≤ C++ cold: met; budget ≤ 4 GB: met | all-selected wall ≤ C++; budget ≤ 4 GB typical (needs rows 1 and 7) |
-| 15 | Owner decision | | | | | GO / NO-GO / GO with changes |
+| 15 | Owner decision (2027-01-01) | **GO with changes** | | | | before the bulk port, add a dependency-only build layer (cargo-chef style) with a small `type=gha` layer cache for Rust, then re-measure rows 3 and 4 | GO / NO-GO / GO with changes |
 
 Additional local observations:
 - `docker compose up -d --no-build --wait` (postgres, lgtm and the service, or with kafka for 05) to healthy: 01 Rust 12.0 to 12.2 s, 01 C++ 12.0 to 17.4 s, 05 Rust 11.9 to 12.1 s, 05 C++ 12.0 to 12.4 s. The time is dominated by the shared lgtm, postgres and kafka health checks, so it does not separate the two stacks.

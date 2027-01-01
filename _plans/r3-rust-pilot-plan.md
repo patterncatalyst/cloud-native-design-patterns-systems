@@ -1,4 +1,4 @@
-Status: APPROVED 2026-12-31 (owner: all defaults accepted). Step status: S0, S1, V1, A1, A2, B1, B2 done (01 rust 13/13, 05 rust 10/10; 05 count corrected from 11, verify.sh has 10 checks). all steps done; merged as PR #3 (tag r3.0); M2 to M4 recorded. Awaiting the owner go/no-go.
+Status: APPROVED 2026-12-31 (owner: all defaults accepted). Step status: S0, S1, V1, A1, A2, B1, B2 done (01 rust 13/13, 05 rust 10/10; 05 count corrected from 11, verify.sh has 10 checks). all steps done; merged as PR #3 (tag r3.0); M2 to M4 recorded. Owner decision 2027-01-01: GO with changes (dependency layer and layer cache before the bulk port).
 
 # R3 plan: Rust pilot for examples 01 and 05 (go/no-go gate)
 
