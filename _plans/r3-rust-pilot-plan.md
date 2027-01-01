@@ -1,4 +1,4 @@
-Status: APPROVED 2026-12-31 (owner: all defaults accepted). Step status: S0, S1, V1, A1, A2, B1, B2 done (01 rust 13/13, 05 rust 10/10; 05 count corrected from 11, verify.sh has 10 checks). Next: C1, D1, then M1.
+Status: APPROVED 2026-12-31 (owner: all defaults accepted). Step status: S0, S1, V1, A1, A2, B1, B2 done (01 rust 13/13, 05 rust 10/10; 05 count corrected from 11, verify.sh has 10 checks). C1, C2, D1, D2, M1 done. Next: VAL, review, PR (M2).
 
 # R3 plan: Rust pilot for examples 01 and 05 (go/no-go gate)
 
