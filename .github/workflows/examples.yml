@@ -29,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       cpp: ${{ steps.select.outputs.cpp }}
+      rust: ${{ steps.select.outputs.rust }}
       compose: ${{ steps.select.outputs.compose }}
       scripts: ${{ steps.select.outputs.scripts }}
       k8s: ${{ steps.select.outputs.k8s }}
@@ -66,6 +67,14 @@ jobs:
   #       typical 21 x 80 MB + 0.25 + 0.05 = ~2.0 GB; bound ~3.1 GB.
   #       Peak ~6 GB: a Conan key bump or bulk lock change leaves the superseded per-lock
   #       entries in place until they age out (7 days unused), and layer blobs do the same.
+  #   - Cargo: ONE entry, `Linux-cargo-registry-<hash of every rust Cargo.lock>`, holding
+  #     ~/.cargo/registry/{index,cache} and ~/.cargo/git/db for all Rust workspaces together
+  #     (crate archives only; the extracted registry/src and target/ are never cached). Two
+  #     workspaces today, a few hundred crates fetched for x86_64-unknown-linux-gnu only:
+  #     estimated 100-150 MB (to be measured with `gh cache list --key Linux-cargo-registry-`
+  #     after the first main run), projected under 300 MB for 18 workspaces. A Cargo.lock
+  #     change writes a new entry and the old one ages out, so at most two at once.
+  #       typical adds ~0.15 GB to the ~2.0 GB above; bound adds ~0.3 GB.
   #     Partly measured: the prune ratio (one project, 25-caching/cpp). Estimated: Pages.
   #     Re-measure the steady state with `gh cache list --key Linux-conan2-` after the first
   #     main run of this edition. PR refs hold nothing.
@@ -190,6 +199,128 @@ jobs:
               && [ "$n" -gt 0 ]
           EOF
 
+  # Rust workspaces (examples/NN-*/rust). Each job builds on the runner first (fmt, clippy,
+  # tests: cheap feedback on the dev profile), then builds every runtime stage of the
+  # Containerfile with the default docker driver, so the builder stage compiles once per job.
+  # Like the cpp job, it does not bring the compose stack up: `compose` only runs
+  # `config -q`, and verify.sh is run on the host, so nothing here starts the stack twice.
+  # No type=gha layer cache (a workspace job runs only when that workspace changed, so a hit
+  # would be rare, and mode=min cannot export the builder stage) and nothing caches target/.
+  # The only cache is the crate registry: restored here (PR and main alike), written only by
+  # `warm-cargo` on a push to main.
+  # RUST_VERSION must equal the channel in rust-toolchain.toml and the tag in the
+  # Containerfile FROM line; the first step fails the job when they differ.
+  rust:
+    name: Rust — ${{ matrix.dir }}
+    needs: changes
+    if: needs.changes.outputs.rust != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RUST_VERSION: 1.101.0
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJSON(needs.changes.outputs.rust) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the toolchain pins agree
+        env:
+          DIR: ${{ matrix.dir }}
+        run: |
+          test -f "$DIR/Containerfile" || { echo "::error::no Containerfile in $DIR"; exit 1; }
+          test -f "$DIR/rust-toolchain.toml" || { echo "::error::no rust-toolchain.toml in $DIR"; exit 1; }
+          chan="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$DIR/rust-toolchain.toml")"
+          [ "$chan" = "$RUST_VERSION" ] || { echo "::error file=$DIR/rust-toolchain.toml::channel $chan != RUST_VERSION $RUST_VERSION"; exit 1; }
+          grep -q "^FROM docker.io/library/rust:${RUST_VERSION}-" "$DIR/Containerfile" \
+            || { echo "::error file=$DIR/Containerfile::builder image is not rust:$RUST_VERSION"; exit 1; }
+          if grep -rnE '\bquery(_as|_scalar)?!' --include='*.rs' "$DIR"; then
+            echo "::error::sqlx query! macros need a database at compile time; use the function forms"; exit 1
+          fi
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal -c clippy,rustfmt
+          rustup default "$RUST_VERSION"
+          cargo --version
+      - name: Restore the Cargo registry cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('examples/*/rust/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-registry-
+      - name: cargo fmt
+        working-directory: ${{ matrix.dir }}
+        run: cargo fmt --all --check
+      - name: cargo clippy
+        working-directory: ${{ matrix.dir }}
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: cargo test
+        working-directory: ${{ matrix.dir }}
+        run: cargo test --locked --workspace
+      - name: Build every runtime image stage
+        env:
+          DIR: ${{ matrix.dir }}
+        run: |
+          stages="$(python3 scripts/ci_changed_projects.py rust-targets "$DIR" | tr -d ' ' | tr ',' ' ')"
+          [ -n "$stages" ] || { echo "::error::no runtime stages found in $DIR"; exit 1; }
+          {
+            echo "### Images for \`$DIR\`"
+            echo
+            echo "| stage | image bytes |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for stage in $stages; do
+            docker build --target "$stage" -t "cndp-rust-ci/$stage" -f "$DIR/Containerfile" "$DIR"
+            echo "| $stage | $(docker image inspect -f '{{.Size}}' "cndp-rust-ci/$stage") |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  # Fills the Cargo registry cache the rust jobs restore. Runs on a push to main only (a pull
+  # request never writes a cache). It fetches the crates of every workspace for the runner
+  # target and saves them under the exact key only when that key is not there yet.
+  warm-cargo:
+    name: Warm the Cargo registry cache
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUST_VERSION: 1.101.0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for an existing cache entry
+        id: lookup
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('examples/*/rust/Cargo.lock') }}
+          lookup-only: true
+      - name: Fetch the locked crates of every workspace
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+          for lock in examples/*/rust/Cargo.lock; do
+            (cd "$(dirname "$lock")" && cargo fetch --locked --target x86_64-unknown-linux-gnu)
+          done
+          du -sh ~/.cargo/registry/index ~/.cargo/registry/cache ~/.cargo/git/db 2>/dev/null || true
+      - name: Save the Cargo registry cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('examples/*/rust/Cargo.lock') }}
+
   # Compose files and verify.sh scripts are cheap to check, so each kind is one
   # job that loops over its selection and reports every failure at the end.
   compose:
@@ -313,7 +444,7 @@ jobs:
   examples-ok:
     name: examples-ok
     if: always()
-    needs: [changes, cpp, compose, scripts, k8s]
+    needs: [changes, cpp, rust, warm-cargo, compose, scripts, k8s]
     runs-on: ubuntu-latest
     steps:
       - env:
