@@ -1,0 +1,60 @@
+# examples/05-event-driven/rust: axum, sqlx, rdkafka and OpenTelemetry on a Rust 1.101.0 toolchain.
+#
+# One builder compiles the whole workspace; each service has its own runtime stage, and
+# compose picks the stage with build.target.
+# Builder: the official rust image on Debian bookworm, pinned by digest, plus cmake, g++ and
+# make so the rdkafka crate can build librdkafka from source. Bookworm's glibc (2.36) is older
+# than the one in ubi-minimal (2.39), so the binaries start on the runtime image. A newer
+# Debian release would not. Dependencies come from the committed Cargo.lock and every cargo
+# call uses --locked. The registry and the target directory sit on BuildKit cache mounts.
+# Runtime: ubi10/ubi-minimal, non-root (UID 1001, group 0), linked against glibc only.
+
+FROM docker.io/library/rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de AS builder
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake g++ make \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY events/ events/
+COPY order-service/ order-service/
+COPY shipping-consumer/ shipping-consumer/
+COPY notification-consumer/ notification-consumer/
+
+# rust-toolchain.toml is not copied: the image already carries the pinned toolchain, and
+# rustup would otherwise try to download the clippy and rustfmt components.
+RUN --mount=type=cache,id=cndp-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=cndp-rust-05-target,target=/src/target,sharing=locked \
+    cargo build --release --locked --workspace \
+    && mkdir -p /out \
+    && for bin in order-service shipping-consumer notification-consumer; do \
+           cp "target/release/${bin}" /out/ && strip --strip-all "/out/${bin}"; \
+       done
+
+# ---------------------------------------------------------------------------
+# Runtime stages: ubi-minimal, non-root (curl is in the base image for the order-service
+# healthcheck). Each stage ships one binary.
+# ---------------------------------------------------------------------------
+FROM registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795 AS runtime-base
+WORKDIR /tmp
+USER 1001
+
+FROM runtime-base AS order-service
+COPY --from=builder --chown=1001:0 --chmod=g=u /out/order-service /usr/local/bin/order-service
+EXPOSE 8080
+ENV PG_CONNINFO="postgresql://appuser:apppass@postgres:5432/appdb"
+ENV KAFKA_BOOTSTRAP="kafka:9094"
+ENTRYPOINT ["/usr/local/bin/order-service"]
+
+FROM runtime-base AS shipping-consumer
+COPY --from=builder --chown=1001:0 --chmod=g=u /out/shipping-consumer /usr/local/bin/shipping-consumer
+ENV PG_CONNINFO="postgresql://appuser:apppass@postgres:5432/appdb"
+ENV KAFKA_BOOTSTRAP="kafka:9094"
+ENTRYPOINT ["/usr/local/bin/shipping-consumer"]
+
+FROM runtime-base AS notification-consumer
+COPY --from=builder --chown=1001:0 --chmod=g=u /out/notification-consumer /usr/local/bin/notification-consumer
+ENV PG_CONNINFO="postgresql://appuser:apppass@postgres:5432/appdb"
+ENV KAFKA_BOOTSTRAP="kafka:9094"
+ENTRYPOINT ["/usr/local/bin/notification-consumer"]
