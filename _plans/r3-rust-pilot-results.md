@@ -2,7 +2,7 @@ Host: a 16-core x86-64 laptop-class machine, Linux, Docker 29.10 with BuildKit 0
 
 # R3 Rust pilot: go/no-go measurements
 
-Status: local rows (M1) filled. CI rows 1 to 4, 7 and 14 (M2 to M4) stay blank until the PR has run. Row 15 is the owner's.
+Status: all measured rows filled (local M1 on 2026-12-31, CI M2 to M4 on 2027-01-01). Owner decision 2027-01-01: GO with changes (row 15).
 
 ## Gate table
 
@@ -10,13 +10,13 @@ C++ is `examples/NN/cpp`, Rust is `examples/NN/rust`. All durations are the medi
 
 | # | Metric | 01 C++ | 01 Rust | 05 C++ | 05 Rust | Suggested threshold (owner decides) |
 |---|---|---|---|---|---|---|
-| 1 | CI cold, per workspace (wall clock / runner-minutes) | 19m08s (run 52783062308) | (CI) | 22m01s / 63m | (CI) | Rust ≤ C++, and ≤ 15 min |
-| 2 | Cold step breakdown | n/a | (CI) | n/a | (CI) | image build ≤ 60% of the job |
-| 3 | CI warm, nothing changed | 34s | (CI) | 34 to 38s | (CI) | informational: Rust always compiles |
-| 4 | CI warm, source changed | (CI) | (CI) | (CI) | (CI) | Rust ≤ 1.5× C++ |
+| 1 | CI cold, per workspace (wall clock / runner-minutes) | 19m08s (run 52783062308) | **3m01s** (run 53155190557) | 22m01s / 63m | **4m33s** (run 53155190557) | Rust ≤ C++, and ≤ 15 min |
+| 2 | Cold step breakdown | n/a | toolchain 8s, clippy 36s, test 34s, image build 97s (54%) | n/a | toolchain 10s, clippy 48s, test 33s, image build 176s (64%) | image build ≤ 60% of the job: met for 01, **not met** for 05 |
+| 3 | CI warm, nothing changed | 34s | **2m32s** (run 53157629248) | 34 to 38s | **3m16s** (run 53157629248) | informational: Rust always compiles |
+| 4 | CI warm, source changed | **1m18s** (run 53157656962) | **2m31s** | os **1m24s** (run 53157656962) | **3m31s** | Rust ≤ 1.5× C++: **not met** (1.9× for 01, 2.5× for 05) |
 | 5 | Local cold build (seconds) | **577.4** (570.7 to 586.6) | **47.8** (47.3 to 56.3) | **562.6** (557.9 to 566.8), 3 targets summed | **78.5** (73.1 to 79.9), 3 targets summed | informational |
 | 6 | Local warm build, source changed (seconds) | **10.9** (10.8 to 13.6) | **9.4** (9.4 to 10.0) | **7.7** (7.6 to 8.6) | **10.3** (9.4 to 10.3) | Rust ≤ 2 min: met (about 10 s) |
-| 7 | Dependency cache size | (CI) | (CI) | (CI) | (CI) | Rust total ≤ 300 MB, projected for 18 workspaces |
+| 7 | Dependency cache size | Conan: 22 entries, 1,623 MiB for all 32 C++ projects | Cargo: 1 entry, 20.9 MiB for both workspaces | (shared Conan entries) | (shared Cargo entry) | Rust total ≤ 300 MB, projected for 18 workspaces |
 | 8a | Image size, total (uncompressed) | **149.27 MB** | **135.05 MB** | os 153.53 / sh 150.00 / nc 150.00 MB (sum 453.53) | os 138.78 / sh 138.53 / nc 138.53 MB (sum 415.83) | |
 | 8b | Image size, app bytes (total minus base) | **21.56 MB** | **7.79 MB** | os 25.81 / sh 22.28 / nc 22.28 MB (sum 70.37) | os 11.52 / sh 11.27 / nc 11.27 MB (sum 34.06) | Rust ≤ C++ × 1.2: met (Rust is 0.36× and 0.48×) |
 | 8c | Image size, compressed (`docker save \| gzip`) | 41.06 MB | 36.99 MB | os 42.25 / sh 41.14 / nc 41.14 MB | os 38.03 / sh 37.94 / nc 37.94 MB | |
@@ -26,8 +26,8 @@ C++ is `examples/NN/cpp`, Rust is `examples/NN/rust`. All durations are the medi
 | 11 | Dependency count | 31 (16 requires + 15 build_requires) | 202 (`Cargo.lock` `name =` entries, includes the workspace crate) | os 32 / sh 28 / nc 28 (three separate locks, 15 build tools in each) | 220 (one lock, includes 4 workspace crates) | informational |
 | 12 | Source lines (`wc -l` of `src/**`) | 494 | 626 | 1002 (408 + 297 + 297) | 1212 (events 683, order-service 495, shipping 17, notification 17) | informational |
 | 13 | verify.sh `==> Results:` line | 13 passed, 0 failed (3 of 3 runs) | 13 passed, 0 failed (3 of 3 runs) | 10 passed, 0 failed (3 of 3 runs) | 10 passed, 0 failed (3 of 3 runs) | must equal C++: met |
-| 14 | Projected bulk-port cost | | | | | all-selected wall ≤ C++; budget ≤ 4 GB typical (needs rows 1 and 7) |
-| 15 | Owner decision | | | | | GO / NO-GO / GO with changes |
+| 14 | Projected bulk-port cost | all-selected run wall 3m51s with 2 Rust workspaces (run 53157629248) | 18 workspaces at about 2.5 to 3.5 min each add about 45 to 65 runner-minutes per all-selected run; with 50 matrix jobs against the 20-job concurrency limit, wall clock grows by roughly one extra Rust wave (3 to 4 min) | | Cargo cache projected under 100 MiB; total stays near 1.7 GB, well under 4 GB | all-selected wall ≤ C++ cold: met; budget ≤ 4 GB: met | all-selected wall ≤ C++; budget ≤ 4 GB typical (needs rows 1 and 7) |
+| 15 | Owner decision (2027-01-01) | **GO with changes** | | | | before the bulk port, add a dependency-only build layer (cargo-chef style) with a small `type=gha` layer cache for Rust, then re-measure rows 3 and 4 | GO / NO-GO / GO with changes |
 
 Additional local observations:
 - `docker compose up -d --no-build --wait` (postgres, lgtm and the service, or with kafka for 05) to healthy: 01 Rust 12.0 to 12.2 s, 01 C++ 12.0 to 17.4 s, 05 Rust 11.9 to 12.1 s, 05 C++ 12.0 to 12.4 s. The time is dominated by the shared lgtm, postgres and kafka health checks, so it does not separate the two stacks.
@@ -71,7 +71,7 @@ Everything runs on an otherwise idle Docker host: one stack at a time, `docker c
 
 ## Not measured locally
 
-- Rows 1 to 4, 7 and 14: CI or derived from CI, filled after the PR (M2 to M4).
+- Rows 1 to 4, 7 and 14 come from CI runs 53155190557 (PR, cold), 53157629248 (main dispatch, warm) and 53157656962 (draft PR #4, one-line change, closed unmerged).
 - Startup-to-healthy per service: the template does not list it, and with `compose up --wait` it is dominated by lgtm, postgres and kafka health checks. The whole-stack time is in the observations above.
 - `docker stats` per-container memory could not be made stable on this host; `VmRSS` is used instead.
 
@@ -122,3 +122,11 @@ Warm builds (order-service, one-line source change):
 | 05 C++ | order-service | 9.47 | 6.49 | 2.98 |
 | 05 C++ | shipping-consumer | 7.39 | 6.61 | 2.85 |
 | 05 C++ | notification-consumer | 11.52 | 3.01 | 2.87 |
+
+## CI findings (M2 to M4)
+
+- Cold CI: Rust takes 3m01s (01) and 4m33s (05) against 19 to 22 minutes for the C++ cold builds measured in the original run. Rust meets the cold threshold by a wide margin.
+- Warm CI is where Rust loses. C++ restores compiled Conan packages and its image build reuses the GitHub Actions layer cache, so a warm C++ job takes about 35 seconds and a one-line change about 80 seconds. The Rust job restores only the Cargo registry (downloaded sources); the image build compiles every crate again inside Docker because Rust has no layer cache in CI by design. A warm Rust job therefore costs 2.5 to 3.5 minutes whether or not the source changed.
+- Row 4 misses its threshold (1.9× and 2.5×), and row 2 misses it for 05 (image build 64% of the job). Both come from the same cause: the image build recompiles the dependency tree.
+- Options for the owner, none applied: (a) accept the cost, since every Rust job stays under 4 minutes; (b) add a dependency-only layer (for example `cargo-chef`, or a manifest-only `cargo build` stage) and let Rust use the `type=gha` layer cache, which the plan ruled out to keep the cache budget small; (c) copy the binaries built by `cargo test`/`clippy` on the runner into the image instead of building inside Docker, which changes the Containerfile contract readers see.
+- The Cargo cache is 20.9 MiB, far under the 100 to 150 MB estimate in `examples.yml`; the budget comment can be lowered when the bulk port starts.
