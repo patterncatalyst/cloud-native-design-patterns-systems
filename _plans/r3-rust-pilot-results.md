@@ -169,3 +169,17 @@ Notes:
 - Example 01 now meets the warm gate: a one-line change takes 79 s against 73 s for C++ (1.08x).
 - Example 05 still misses it: 113 s against 63 s for the C++ order-service (1.79x). The image leg is the long one. Its cached build takes 95 s: pulling the roughly 540 MB layer cache, compiling the four workspace crates (the `deps` stage removes their output, so all four rebuild) and linking three binaries with thin LTO.
 - CI defect found in the nothing-changed case (row 3b, 05: 201 s). When every step of the builder target is a cache hit, `build-push-action` resolves the result from the cache manifest without pulling the layers into the builder. The stage loop that follows runs `docker buildx build` without `--cache-from` (a `run:` step has no cache token), finds nothing local and recompiles the dependencies from scratch (179 s). The one-line runs are not affected, because the builder stage runs and pulls the layers. Fix options: load the builder target (`load: true`) so the layers are materialised first, or build the runtime stages inside `build-push-action` as well.
+
+## R3.3 re-measure (cache miss fixed)
+
+The image leg now builds every runtime stage in one `docker/bake-action` build that reads the layer cache (PR #9, tag r3.3).
+
+| # | Metric | 01 C++ | 01 Rust | 05 C++ | 05 Rust | Gate |
+|---|---|---|---|---|---|---|
+| 3c | CI, nothing changed, reading the r3.2 cache (PR #9 run) | 36s | image 48s, workspace 78s | 31 to 37s | image **51s** (r3.2: 201s), workspace 65s | informational |
+| 3d | CI, nothing changed, reading the r3.3 cache (main dispatch 53198366806) | 24s | image 16s, workspace 74s | 34 to 39s | image 64s, workspace 92s | informational |
+| 7c | Cache after the r3.3 main run | | 2 `index-rust-` entries per workspace on `refs/heads/main` (the r3.2 entry ages out within 7 days) | | total usage 2.89 GB | at most 4 GB typical: met |
+
+- The dispatch log for the 05 image leg has no `Compiling` line for any dependency: the runtime stages come from the cache.
+- With the image leg cached, the check leg (fmt, clippy and test on the runner) is now the longer leg in both workspaces.
+- Row 4b (one-line change) is unchanged by this fix: 01 meets the 1.5x gate, and 05 stays at about 1.8x, accepted by the owner on 2027-01-01.
