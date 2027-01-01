@@ -20,7 +20,7 @@ mkdir -p "$OUT/logs"
 RESULTS="$OUT/results.tsv"
 touch "$RESULTS"
 
-LANGS=(cpp)
+LANGS=(cpp rust)
 
 targets=()
 filters=("$@")

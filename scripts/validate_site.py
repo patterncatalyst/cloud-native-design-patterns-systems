@@ -314,7 +314,7 @@ PODMAN_SCAN_ROOTS = ["examples", "assets/diagrams", "scripts", "_plans", "_docs"
 PODMAN_SCAN_SUFFIXES = {
     ".md", ".html", ".yml", ".yaml", ".py", ".sh", ".svg", ".excalidraw", ".json",
     # source and config files under examples/ and scripts/
-    ".go", ".cs", ".java", ".cpp", ".h", ".hpp", ".rego", ".toml", ".properties", ".conf",
+    ".go", ".cs", ".java", ".cpp", ".h", ".hpp", ".rs", ".rego", ".toml", ".properties", ".conf",
 }
 PODMAN_ROOT_FILES = ["_config.yml", "Gemfile"]
 
@@ -394,6 +394,7 @@ REMOVED_GLOBS = [
     "assets/js/*.js", "assets/diagrams/*.svg", "assets/diagrams/*.excalidraw",
     "examples/**/*.md", "examples/**/verify.sh", "examples/**/k8s/*.sh",
     "examples/**/cpp/**/*.cpp", "examples/**/cpp/**/*.hpp", "examples/**/cpp/**/*.h",
+    "examples/**/rust/**/*.rs",
     "lgtm-presentation/text/*.md",
 ]
 # Rule 11: language-neutral fence info strings (empty string = bare fence).
