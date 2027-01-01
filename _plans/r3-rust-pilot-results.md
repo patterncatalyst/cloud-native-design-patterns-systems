@@ -130,3 +130,35 @@ Warm builds (order-service, one-line source change):
 - Row 4 misses its threshold (1.9× and 2.5×), and row 2 misses it for 05 (image build 64% of the job). Both come from the same cause: the image build recompiles the dependency tree.
 - Options for the owner, none applied: (a) accept the cost, since every Rust job stays under 4 minutes; (b) add a dependency-only layer (for example `cargo-chef`, or a manifest-only `cargo build` stage) and let Rust use the `type=gha` layer cache, which the plan ruled out to keep the cache budget small; (c) copy the binaries built by `cargo test`/`clippy` on the runner into the image instead of building inside Docker, which changes the Containerfile contract readers see.
 - The Cargo cache is 20.9 MiB, far under the 100 to 150 MB estimate in `examples.yml`; the budget comment can be lowered when the bulk port starts.
+
+## R3.2 re-measure (dependency stage)
+
+Local rows only. Host: the same laptop-class machine as R3. Measured 2027-01-01 on an otherwise idle Docker host. The CI rows stay blank until the r3.2 PR has run.
+
+Method: the R3 method applied to the Rust Containerfiles with the `deps` stage. Each of the 3 runs creates a brand-new `docker buildx create --driver docker-container` builder (empty layers, no cache mounts are in use any more), builds the targets cold, then on the same builder:
+- 6b: appends one comment line to `order-service/src/main.rs` and rebuilds the `order-service` target;
+- 6c: restores that file, appends one comment line to the workspace `Cargo.toml` (not `Cargo.lock`, so `--locked` stays valid) and rebuilds the `order-service` target. This invalidates the `deps` stage without changing any dependency.
+
+Both files were restored after each build and their md5 checked (6 of 6 matched, git status clean). Builds used `--progress=plain` and `--load`. 05 cold is the sum of the three targets, as in R3. Durations are the median of 3 runs with the range in parentheses, in seconds.
+
+| # | Metric | 01 C++ | 01 Rust | 05 C++ | 05 Rust | Gate |
+|---|---|---|---|---|---|---|
+| 1b | CI cold (r3.2 PR run) | n/a | | n/a | | informational |
+| 2b | Image part share, warm one-line | n/a | | n/a | | at most 60% |
+| 3b | CI warm, nothing changed (M3) | | | | | informational |
+| 4b | CI warm, one-line change (M4, median of 3) | | | | | Rust at most 1.5x C++ |
+| 5b | Local cold image build (s) | 577.4 (570.7 to 586.6), R3 | **47.0** (45.4 to 48.4) | 562.6 (557.9 to 566.8), R3 | **78.0** (76.1 to 85.2), 3 targets summed | informational |
+| 6b | Local warm, `main.rs` changed (s) | 10.9 (10.8 to 13.6), R3 | **10.2** (10.1 to 10.3) | 7.7 (7.6 to 8.6), R3 | **24.7** (24.6 to 26.1) | at most 2 min: met |
+| 6c | Local warm, `Cargo.toml` changed (s) | | **34.8** (34.3 to 35.1) | | **61.0** (59.2 to 65.6) | informational |
+| 7b | Rust layer cache bytes and total usage | | | | | at most 4 GB typical |
+| 16 | Owner decision after r3.2 | | | | | |
+
+R3 Rust values for comparison (cache mounts, no dependency stage): 5 was 47.8 (01) and 78.5 (05); 6 was 9.4 (01) and 10.3 (05).
+
+Notes:
+- The `deps` `cargo build` step shows CACHED in all 6 of the 6b logs (3 per workspace) and is rebuilt in the 6c logs (24.4 s for 01, 38.6 s for 05, inside the 34.8 s and 61.0 s totals).
+- Cold builds match R3, so the dependency stage costs nothing on a cold builder.
+- 01 6b matches R3. 05 6b is 24.7 s against 10.3 s in R3: the builder starts from `deps`, where `cargo clean --workspace` removed every workspace crate's output, so all four workspace crates (`events` and the three services) compile on any source change. The R3 mount-based build compiled only the changed crate. The dependencies are not rebuilt.
+- In 05 the second and third cold targets take about 1 s each, as in R3.
+- `deps` stage, uncompressed: the compiled dependencies and registry layer is 639 MB for 01 and 744 MB for 05 (`docker history`). 05 also has a 152 MB apt layer for cmake, g++ and make. The loaded `--target deps` image is 2.11 GB (01) and 2.46 GB (05) in total, including the 832 MB rust base. The plan's compressed estimates (about 165 MB and 190 MB as zstd blobs) are checked by row 7b after the PR.
+- Raw data: `/tmp/r32-m1/raw/` (`summary.txt`, one plain-progress log per build, `NN-deps-history.txt`), script `/tmp/r32-m1/build.sh`.

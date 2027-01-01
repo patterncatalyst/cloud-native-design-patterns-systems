@@ -85,17 +85,20 @@ utoipa (the examples ship hand-written OpenAPI contracts already), juniper, rska
   members, one `Cargo.lock`, one `target/`). That gives ~18 CI units instead of ~25 services.
 - **Builder:** `docker.io/library/rust:1.101.0-slim-bookworm` (pinned by digest
   `sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de`, multi-arch index, checked 2026-12-31), following the Go
-  precedent in `CLAUDE.md` (Go builds on `golang:1.27.2` because UBI's go-toolset lags). Add
-  `cmake` for rdkafka's `cmake-build` feature; BuildKit cache mounts on `~/.cargo/registry` and
-  `target/`; `rust-toolchain.toml` pins 1.101.0 for local builds. Fallback if the Debian-based
+  precedent in `CLAUDE.md` (Go builds on `golang:1.27.2` because UBI's go-toolset lags). Each
+  Containerfile has a `deps` stage (placeholder sources, compiled dependencies in a cacheable layer)
+  and a `builder` stage `FROM deps` with `--offline`; no cache mounts. 05 installs `cmake`, `g++` and
+  `make` for rdkafka's `cmake-build` feature, 01 installs nothing; `rust-toolchain.toml` pins 1.101.0 for local builds. Fallback if the Debian-based
   builder's glibc is newer than ubi-minimal's: UBI 10.2 + sha256-verified `rustup-init`, or a
   `musl` static target. The pilot settles which.
 - **Runtime:** `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` (index digest
   `sha256:370f1ad9dd0476c032fd13e8d62804ae1d076721300eaa28146ca4c9a9fe0686`, checked 2026-12-31; the C++ images are on 10.2), UID 1001 / group 0, release profile with `lto = "thin"`,
   `strip = true`. Record image size against the C++ image.
-- **CI cache:** cache only `~/.cargo/registry` + `~/.cargo/git`, under one key written by a
-  `warm-cargo` job on main (the Maven/Go pattern). Do not cache `target/` per project; the
-  10 GB budget can't hold it.
+- **CI cache:** the Cargo registry and git db (`~/.cargo/registry`, `~/.cargo/git`, 20.9 MiB) under
+  one key written by a `warm-cargo` job on main (the Maven/Go pattern). Compiled dependencies are
+  cached as image layers: `type=gha`, scope `rust-<dir>`, `mode=min`, zstd 9, written on main only
+  (about 0.8 GB for the two workspaces). Do not cache `target/` per project. Each workspace runs
+  as a `check` leg and an `image` leg in parallel.
 
 ## Version drift since the 2026-12-29 survey (checked 2026-12-31)
 
@@ -122,7 +125,7 @@ Each phase is one release iteration (branch, PR, squash-merge, `rNN.x` tag), per
 | **R0 Split + scaffold** | new | Create the GitHub repo (public). Copy this repo with history. Remove `examples/*/{spring-boot,quarkus,dotnet,python,go}`, `30-blazor-signalr`, chapters 23 / 29-P / 30-Q, the GC decks and their `text/` copies, the jvm/dotnet/go/python CI jobs and caches. Codetabs reduced to C++ only. Rewrite `CLAUDE.md`, README, index, nav, `validate_site.py` language rules, the "six languages" wording and the six-implementation figure (`gen_27_diagrams.py`). | Jekyll builds, `content-ok` + `examples-ok` green with the C++ matrix, all 18 C++ examples still pass `verify.sh` |
 | **R1 GC-prose pass** | new | Rewrite the GC/JVM/virtual-thread passages (03, 05, 06, 12, 19, 21, 24, glossary, 31) around ownership, RAII, explicit lifetimes, no GC pauses. Voice scan. | `voice-scan.sh` clean; no `.NET`/JVM leftovers (`grep`) outside bibliography |
 | **R2 Remove C++ from this repo** | this | Drop `examples/*/cpp`, the C++ tab, the C++ deck, the `cpp` CI job and Conan cache, the C++ pins; change "six" to "five" everywhere; regenerate the figure; link to the new repo from the index and README. | three required checks green; Conan cache entries removed |
-| **R3 Rust pilot (gate)** | GO with changes (2027-01-01): add a Rust dependency layer and layer cache, re-measure warm CI, then R4 (r3.0, PR #3; results in `r3-rust-pilot-results.md`) | Crate pins, Containerfile, `rust` + `warm-cargo` CI jobs, `ci_changed_projects.py` support. Port **01** (simple HTTP) and **05** (Kafka + Postgres). Measure CI time, cache size, image size vs C++. | `verify.sh` green for both; **owner decides go/no-go** from the numbers |
+| **R3 Rust pilot (gate)** | GO with changes (2027-01-01): r3.2 in progress (`r3.2-rust-layer-cache-plan.md`: dependency layer, layer cache, split CI legs), then R4 (r3.0, PR #3; results in `r3-rust-pilot-results.md`) | Crate pins, Containerfile, `rust` + `warm-cargo` CI jobs, `ci_changed_projects.py` support. Port **01** (simple HTTP) and **05** (Kafka + Postgres). Measure CI time, cache size, image size vs C++. | `verify.sh` green for both; **owner decides go/no-go** from the numbers |
 | **R4 lgtm-skills Rust support** | lgtm-skills | Add a Rust rule set to `lgtm-idiomatic-review` (clippy-backed plus the crate picks above); consider an `lgtm-rust` scaffold skill. Before the bulk port, so every example gets the idiom pass. | skill released, `install-all.sh` run |
 | **R5 Hard examples** | new | 02, 03 (tonic, async-graphql federation), 04 (Debezium/CDC consumer), 06 (hand-written stream processing on rdkafka + Postgres, as in C++). | `verify.sh` green, idiom review clean |
 | **R6 Remaining examples** | new | 11, 12, 16, 17, 18, 19, 21, 22, 24, 25, 26, 27 (staged in 2-3 PRs). | `verify.sh` green for all; chapter footers flipped to verified only after green runs |

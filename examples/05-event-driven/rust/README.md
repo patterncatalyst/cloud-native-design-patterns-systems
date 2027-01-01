@@ -18,7 +18,7 @@ Rust implementation of the event-driven chapter using **axum** (HTTP), **sqlx** 
 - **rdkafka 0.40.0** (`FutureProducer`, `StreamConsumer`): bindings to **librdkafka 2.16.0**, which the crate builds from source with CMake and links statically
 - **OpenTelemetry 0.33.1** with **tracing-opentelemetry 0.34.0**: OTLP/HTTP export to `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://lgtm:4318`); service name from `OTEL_SERVICE_NAME`
 - **tracing 0.1.45**, **tracing-subscriber 0.3.24**, **serde 1.0.230**, **serde_json 1.0.158**, **uuid 1.30.1**, **thiserror 2.0.30**, **anyhow 1.0.105**
-- **Build**: `docker.io/library/rust:1.101.0-slim-bookworm` (pinned by digest) plus `cmake`, `g++` and `make` for librdkafka; `cargo build --release --locked --workspace`. One builder compiles all three binaries and each service has its own runtime stage.
+- **Build**: `docker.io/library/rust:1.101.0-slim-bookworm` (pinned by digest) plus `cmake`, `g++` and `make` for librdkafka; `cargo build --release --locked --workspace`, run in a `deps` stage for the dependencies and then in a `builder` stage for the services. One builder compiles all three binaries and each service has its own runtime stage.
 - **Runtime**: `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795`, non-root (UID 1001), glibc only. The builder runs on Debian bookworm (glibc 2.36), which is older than the glibc in the runtime image, so the binaries start there.
 
 ## Workspace layout
@@ -92,7 +92,7 @@ cd ..
 ./verify.sh
 ```
 
-The first build compiles librdkafka and the dependency graph and takes about a minute on a fast host, longer on a CI runner. The registry and the `target` directory sit on BuildKit cache mounts, so later builds compile only what changed.
+The Containerfile has a `deps` stage that compiles librdkafka and the other dependencies against placeholder sources, so they live in their own layer. That layer is reused until `Cargo.toml` or `Cargo.lock` changes. A source edit recompiles only the workspace crates and takes about 25 seconds on a fast host. Changing a manifest or the lock recompiles every dependency and takes about 61 seconds.
 
 Ports: order-service 8080, Grafana 3000, Postgres 5432, Kafka (host) 9092, OTLP HTTP 4318.
 

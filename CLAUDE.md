@@ -25,7 +25,7 @@ The letters J, P, Q and S are gaps left by the split; do not reuse them.
 | R0 C++ split | done | Published 2026-12-30 as one commit; ruleset active. GC languages, Example 30 and Appendices J/P/Q/S removed; codetabs cut to C++; CI trimmed; site renamed; Example 28 Newman target ported to C++. `_plans/r0-split-plan.md` has the step table and decisions. |
 | R1 GC-prose rewrite | done | Conceptual mentions of the removed languages and frameworks that R0 left in place, plus a removed-stack CI guard. `_plans/r1-gc-prose-plan.md` has the rule, per-site table and step table. |
 | R1b WebSockets + protobuf | done (PR #2) | Example 16 sends a versioned protobuf `Envelope` in binary frames with `type` dispatch and groups (the role SignalR played), with new `verify.sh` checks; Appendix C's protobuf section grows a C++ tab. Rust maps it onto axum WebSockets + prost in R7 (no maintained SignalR server exists for Rust). Plan: `_plans/r1b-websockets-protobuf-plan.md`. |
-| R3+ Rust | R3 GO with changes | 01 and 05 ported and verified (13/13, 10/10), merged as PR #3; local and CI measurements in `_plans/r3-rust-pilot-results.md`. Owner decision 2027-01-01: GO with changes; next, a Rust dependency-only build layer with a small `type=gha` layer cache and a warm-CI re-measure, then R4. The pilot is the go/no-go gate (`_plans/r3-rust-pilot-plan.md`), then the bulk port, per `_plans/rust-plan.md` (crate stack table, iteration plan, risks). R4 adds Rust rules to lgtm-idiomatic-review in lgtm-skills before the bulk port. |
+| R3+ Rust | R3 GO with changes | 01 and 05 ported and verified (13/13, 10/10), merged as PR #3; local and CI measurements in `_plans/r3-rust-pilot-results.md`. Owner decision 2027-01-01: GO with changes; r3.2 in progress (dependency layer, layer cache, split CI legs), then R4. The pilot is the go/no-go gate (`_plans/r3-rust-pilot-plan.md`), then the bulk port, per `_plans/rust-plan.md` (crate stack table, iteration plan, risks). R4 adds Rust rules to lgtm-idiomatic-review in lgtm-skills before the bulk port. |
 | R8 OpenShift Local | planned | Restores Appendix S and `examples/05-event-driven/openshift/` for C++ and Rust from the original repo's commit `e1e2c9b`. Until then OpenShift rules are not carried here. |
 
 Examples flip to **verified** (record in `_plans/verification-log.md`) only after their `verify.sh`
@@ -41,7 +41,7 @@ required checks are summary jobs that always report:
 |-------|----------|--------|
 | `site` | `pages.yml` | Jekyll build (deploys only on a push to main) |
 | `content-ok` | `content.yml` | `scripts/validate_site.py` (the "Validate before commit" rules, including the positional and stale-stack checks over `lgtm-presentation/`, the removed-stack and fence-language checks), voice scan, ban tier (`scripts/voice-scan.sh`), `scripts/deck_text.py --check` (the deck text copies), and the `host-ids` leak scan |
-| `examples-ok` | `examples.yml` | needs the jobs `cpp`, `rust`, `warm-cargo`, `compose`, `scripts` and `k8s` |
+| `examples-ok` | `examples.yml` | needs the jobs `cpp`, `rust`, `warm-cargo`, `compose`, `scripts` and `k8s`; `rust` runs two legs per workspace, a `check` leg and an `image` leg (job name "Rust", the directory, then the leg) |
 
 Workflows trigger on `push: branches: [main]` plus `pull_request:` (no `paths:` filters).
 `examples.yml` selects projects with `scripts/ci_changed_projects.py` (`--base origin/main` for a
@@ -115,10 +115,12 @@ or bulk lock change leaves superseded entries (they age out after 7 days unused)
 `gh cache list --key Linux-conan2-` after the first main run of this edition.
 Cargo is one entry for all Rust workspaces: key prefix `Linux-cargo-registry-` plus a hash of
 `examples/*/rust/Cargo.lock`, holding the registry index, crate archives and git db. Only the
-`warm-cargo` job saves it, on a push to `main`; PR jobs restore only. Rust has no `type=gha` layer
-cache. Estimated 100-150 MB for the two workspaces (under 300 MB projected for 18), so the typical
-total rises by about 0.15 GB and the bound by about 0.3 GB; measure with
-`gh cache list --key Linux-cargo-registry-` after the first main run.
+`warm-cargo` job saves it, on a push to `main`; PR jobs restore only. Measured 20.9 MiB
+(2027-01-01) for the two workspaces.
+Each Rust workspace also has a `type=gha` layer cache, scope `rust-<dir>`, `mode=min`, zstd level 9,
+read on every run and written on `main` only. Estimated 0.32 GB of shared base layers plus about
+0.21 GB for 01 and 0.25 GB for 05, so the typical total is about 2.8 GB and the bound about
+4.1 GB. Re-measure after the merge with `gh cache list --key index-rust-`.
 `cache-cleanup.yml` drops a PR ref's caches when the PR closes (same-repo PRs only).
 
 Check usage with `gh api repos/patterncatalyst/cloud-native-design-patterns-systems/actions/cache/usage`.
@@ -160,7 +162,10 @@ entries the current policy just wrote.
   - Toolchain 1.101.0 (`rust-toolchain.toml`, edition 2024, resolver 3). Builds use
     `docker.io/library/rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de`
     as the builder and `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` as the runtime
-    (uid 1001, gid 0). The glibc-linked binary uses symbols up to 2.34 and the runtime has 2.39.
+    (uid 1001, gid 0). Each Containerfile has a `deps` stage (placeholder sources, compiled
+    dependencies kept in a layer) and a `builder` stage `FROM deps` that builds with `--offline`;
+    there are no cache mounts. 01 installs no packages; 05 installs `cmake`, `g++` and `make`.
+    The glibc-linked binary uses symbols up to 2.34 and the runtime has 2.39.
   - Crates: tokio 1.55.1, axum 0.8.9, tower 0.5.3, tower-http 0.7.1, http-body-util
     0.1.5, serde 1.0.230, serde_json 1.0.158, thiserror 2.0.30, anyhow 1.0.105, tracing 0.1.45,
     tracing-subscriber 0.3.24, opentelemetry 0.33.1, opentelemetry_sdk 0.33.1, opentelemetry-otlp
@@ -254,6 +259,9 @@ is a full event-driven-microservices treatment drawn from Bellemare's
 - `_plans/r1-gc-prose-plan.md`: the GC-prose rewrite, per-site table, removed-stack guard.
 - `_plans/r1b-websockets-protobuf-plan.md`: protobuf Envelopes, groups, ack window and resume in example 16.
 - `_plans/rust-plan.md`: Rust crate stack, iteration plan (R3 pilot to R8), risks.
+- `_plans/r3-rust-pilot-plan.md` and `_plans/r3-rust-pilot-results.md`: the Rust pilot (01 and 05) and its
+  local and CI measurements, including the r3.2 re-measure.
+- `_plans/r3.2-rust-layer-cache-plan.md`: Rust dependency stage, layer cache and split CI legs.
 - Historical, inherited from the original six-language repo (kept for context, not current work):
   `_plans/modernization-plan.md` (pins, S0-S14 status), `_plans/examples-plan.md` (examples
   manifest). Other `_plans/` files (the s9-s14 plans,

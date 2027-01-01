@@ -6,10 +6,16 @@
 # make so the rdkafka crate can build librdkafka from source. Bookworm's glibc (2.36) is older
 # than the one in ubi-minimal (2.39), so the binaries start on the runtime image. A newer
 # Debian release would not. Dependencies come from the committed Cargo.lock and every cargo
-# call uses --locked. The registry and the target directory sit on BuildKit cache mounts.
+# call uses --locked.
+#
+# The build is split into two stages before the runtime. "deps" compiles only the dependencies,
+# including librdkafka, from the manifests and placeholder sources, so Docker keeps the result
+# as a layer. It is rebuilt only when a Cargo.toml or Cargo.lock changes. "builder" starts from
+# it and compiles the real sources, so an edit to the code recompiles only this workspace's own
+# crates.
 # Runtime: ubi10/ubi-minimal, non-root (UID 1001, group 0), linked against glibc only.
 
-FROM docker.io/library/rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de AS builder
+FROM docker.io/library/rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de AS deps
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends cmake g++ make \
@@ -17,20 +23,39 @@ RUN apt-get update \
 
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
+COPY events/Cargo.toml events/
+COPY order-service/Cargo.toml order-service/
+COPY shipping-consumer/Cargo.toml shipping-consumer/
+COPY notification-consumer/Cargo.toml notification-consumer/
+
+# Compile the dependencies against placeholder sources: an empty lib.rs for events and an
+# empty main for each service. The cargo clean afterwards removes the placeholder crates'
+# output, so the real sources always compile, whatever their file timestamps. The compiled
+# dependencies and the crate registry stay in this layer.
+# rust-toolchain.toml is not copied: the image already carries the pinned toolchain, and
+# rustup would otherwise try to download the clippy and rustfmt components.
+# Cargo prints unused-dependency warnings here; they come from the placeholder sources.
+RUN mkdir -p events/src order-service/src shipping-consumer/src notification-consumer/src \
+    && touch events/src/lib.rs \
+    && for svc in order-service shipping-consumer notification-consumer; do \
+           echo 'fn main() {}' > "${svc}/src/main.rs"; \
+       done \
+    && cargo build --release --locked --workspace \
+    && cargo clean --release --locked --workspace \
+    && rm -rf events/src order-service/src shipping-consumer/src notification-consumer/src
+
+FROM deps AS builder
+
 COPY events/ events/
 COPY order-service/ order-service/
 COPY shipping-consumer/ shipping-consumer/
 COPY notification-consumer/ notification-consumer/
-
-# rust-toolchain.toml is not copied: the image already carries the pinned toolchain, and
-# rustup would otherwise try to download the clippy and rustfmt components.
-RUN --mount=type=cache,id=cndp-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,id=cndp-rust-05-target,target=/src/target,sharing=locked \
-    cargo build --release --locked --workspace \
+RUN cargo build --release --locked --offline --workspace \
     && mkdir -p /out \
     && for bin in order-service shipping-consumer notification-consumer; do \
            cp "target/release/${bin}" /out/ && strip --strip-all "/out/${bin}"; \
-       done
+       done \
+    && rm -rf target
 
 # ---------------------------------------------------------------------------
 # Runtime stages: ubi-minimal, non-root (curl is in the base image for the order-service
