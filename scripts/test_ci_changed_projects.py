@@ -40,6 +40,7 @@ class Selection(unittest.TestCase):
 RUST_05 = "examples/05-event-driven/rust"
 RUST_01 = "examples/01-cloud-native-principles/rust"
 RUST_04 = "examples/04-data/rust"
+RUST_02 = "examples/02-communications/rust"
 
 
 class RustSelection(unittest.TestCase):
@@ -61,18 +62,42 @@ class RustSelection(unittest.TestCase):
         self.assertEqual(sel["rust"], set())
 
     def test_select_everything_holds_all_workspaces(self) -> None:
-        self.assertEqual(ccp.select_everything()["rust"], {RUST_01, RUST_04, RUST_05})
+        self.assertEqual(ccp.select_everything()["rust"], {RUST_01, RUST_02, RUST_04, RUST_05})
 
     def test_rust_targets_lists_binaries_in_member_order(self) -> None:
         self.assertEqual(ccp.rust_targets(RUST_05),
                          "order-service, shipping-consumer, notification-consumer")
         self.assertEqual(ccp.rust_targets(RUST_01), "order-service")
         self.assertEqual(ccp.rust_targets(RUST_04), "order-service")
+        # The proto library crate has no main.rs, so it is not an image target.
+        self.assertEqual(ccp.rust_targets(RUST_02), "inventory-service, order-service")
 
     def test_04_source_change_selects_only_the_04_workspace(self) -> None:
         sel = ccp.select_for_changes([f"{RUST_04}/order-service/src/routes.rs"])
         self.assertEqual(sel["rust"], {RUST_04})
         self.assertEqual(sel["cpp"], set())
+
+    def test_02_rust_proto_change_selects_the_02_workspace(self) -> None:
+        sel = ccp.select_for_changes([f"{RUST_02}/proto/inventory.proto"])
+        self.assertEqual(sel["rust"], {RUST_02})
+        self.assertEqual(sel["cpp"], set())
+
+    def test_02_proto_crate_change_selects_the_02_workspace(self) -> None:
+        sel = ccp.select_for_changes([f"{RUST_02}/inventory-proto/build.rs"])
+        self.assertEqual(sel["rust"], {RUST_02})
+
+    def test_02_cpp_proto_change_selects_cpp_only(self) -> None:
+        # The Rust copy is not selected by an edit to the C++ one; the byte-for-byte
+        # check below is what catches drift between the two.
+        sel = ccp.select_for_changes(["examples/02-communications/cpp/proto/inventory.proto"])
+        self.assertEqual(sel["rust"], set())
+        self.assertEqual(sel["cpp"], {"examples/02-communications/cpp/inventory-service",
+                                      "examples/02-communications/cpp/order-service"})
+
+    def test_02_rust_proto_is_a_byte_copy_of_the_cpp_proto(self) -> None:
+        root = Path(__file__).resolve().parent.parent / "examples/02-communications"
+        self.assertEqual((root / "rust/proto/inventory.proto").read_bytes(),
+                         (root / "cpp/proto/inventory.proto").read_bytes())
 
     def test_shared_schema_change_selects_no_rust(self) -> None:
         # db/ is inert for image builds in both languages; verify.sh covers it.
