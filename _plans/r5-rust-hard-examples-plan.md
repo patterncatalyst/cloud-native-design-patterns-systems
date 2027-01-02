@@ -1,6 +1,6 @@
 # R5: Rust ports of examples 02, 03, 04 and 06
 
-Status: IN PROGRESS (r5.1). Plan approved by the owner on 2027-01-02 with all
+Status: IN PROGRESS (r5.2). Plan approved by the owner on 2027-01-02 with all
 four recommendations: four code PRs plus a docs PR; no OpenTelemetry in these
 four (match C++); one pin set across workspaces (bump 01 and 05 in r5.1); the
 Rust copy of `inventory.proto` lives in `rust/proto/` with a `cmp` check.
@@ -136,8 +136,8 @@ in 06, tonic-health/tonic-reflection (nothing probes them), tokio
 
 | Sub | Scope | Status |
 |---|---|---|
-| r5.1 | 04; shared prep: reword the `rust-plan.md` R5 row, the `examples.yml` Cargo budget comment, thiserror 2.0.31 + anyhow 1.0.106 in 01 and 05 (re-verify 13/13 and 10/10) | in progress |
-| r5.2 | 02 (tonic, codegen, async-graphql) | todo |
+| r5.1 | 04; shared prep: reword the `rust-plan.md` R5 row, the `examples.yml` Cargo budget comment, thiserror 2.0.31 + anyhow 1.0.106 in 01 and 05 (re-verify 13/13 and 10/10) | done (PR #12, `8b05ccd`, tag r5.1) |
+| r5.2 | 02 (tonic, codegen, async-graphql) | in progress |
 | r5.3 | 03 (DataLoader, reqwest) | todo |
 | r5.4 | 06 (decimal and window port) | todo |
 | r5.5 | docs: results, CLAUDE.md, `rust-plan.md` R5 done, cache usage, measured comment numbers | todo |
@@ -250,4 +250,16 @@ added; typical ~3.9 GB after R5, bound ~4.9 GB, accepted peak ~5.9 GB.
 
 ## Results
 
-(filled in per sub-iteration)
+### r5.1 (example 04), merged 2027-01-02
+
+- verify.sh 04 8/8 (four runs, one with fresh volumes); 01 13/13 and 05 10/10
+  after the thiserror 2.0.31 / anyhow 1.0.106 bump (lock-only).
+- Cargo gates pass, 10 unit tests; idiom scan 0 ban, 0 watch; image uid 1001
+  gid 0, max GLIBC 2.34, `deps` cached after a source edit.
+- Validation GO-WITH-NITS (Observe section, README claims, CLAUDE.md,
+  `PG_POOL_SIZE` added); Single review APPROVE (ORDER BY on the timestamptz
+  column, README pool wording, selector tests for 04).
+- PR CI: Rust check legs 57 s to 1m29s, image legs 1m30s (04), 1m40s (01),
+  2m57s (05). Main run 53260752296 green.
+- Cache after the main run: 2.96 GB, 355 entries (guard 8 GB). Cargo entry
+  23.9 MiB for three workspaces (the 20.9 MiB entry ages out).
