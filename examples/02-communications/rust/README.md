@@ -54,10 +54,10 @@ rust/
 | Concern | Choice |
 |---------|--------|
 | Code generation | `inventory-proto/build.rs` calls `tonic-prost-build` with the `protoc` path from `protoc-bin-vendored`; no environment variable is set, and the generated module is included with `tonic::include_proto!` |
-| Inventory | `reserve_stock` on a tonic service; stock lives in a `std::sync::Mutex<HashMap>` that is never held across an await |
+| Inventory | `reserve_stock` on a tonic service; stock lives in a `std::sync::Mutex<HashMap>` that is never held across an await; as in the C++ service, a SKU starts again from the initial stock once it reaches zero |
 | Inventory client | `connect_lazy`, so the order service starts before inventory does; a 2 second connect and request timeout bounds a slow call; any RPC error gives status `rejected` |
 | Row and response types | `OrderRow` maps the table; `OrderResponse` is the REST JSON and the event payload; `OrderNode` is the GraphQL `Order` type |
-| Kafka | `FutureProducer` with `acks=all` and `enable.idempotence=true`; `POST /orders` queues the event and returns, and a spawned task logs a delivery failure |
+| Kafka | `FutureProducer` with `acks=all` and `enable.idempotence=true`; `POST /orders` queues the event before it returns, so shutdown flushes it, and a spawned task only awaits the delivery report and logs a failure |
 | Errors | one `AppError` enum: 400 and 500 with an empty body, 422 with a JSON message; the database cause goes to the log |
 | Pool | lazy, so the service starts before Postgres and reconnects when it returns; `PG_POOL_SIZE` sets its size |
 
@@ -122,14 +122,16 @@ Both: `RUST_LOG` sets the log filter (default `info`). The Rust build has no TLS
 
 - The C++ service keeps one Postgres connection behind a mutex; this one uses a pool sized by `PG_POOL_SIZE`, a variable the C++ service does not have.
 - `PG_CONNINFO` is a URL here, because sqlx does not parse the `host=... port=...` keyword form the C++ service uses.
-- A body that is not a JSON object, or has a `sku` that is not a string or a `quantity` that is not an integer, gets 400. A missing field takes its zero value and gets 422, as in the C++ service.
+- A body that is not a JSON object, or has a `sku` that is not a string or a `quantity` that is not an integer, gets 400. A missing field takes its zero value and gets 422, as in the C++ service. The C++ service (jsoncpp) coerces a numeric `sku` to text and accepts `quantity: 2.5` as 2; an array body or `"quantity":"3"` makes it answer 500.
 - A GraphQL body with no `query` answers 200 with `missing query field`, as the C++ service does; an empty `query` string is treated as missing too.
+- A POST to `/graphql` without a JSON `Content-Type` is executed here; the C++ service answers `missing query field`.
+- GraphQL responses carry `Content-Type: application/graphql-response+json`, which `async-graphql-axum` negotiates from the `Accept` header; the C++ service sends `application/json`.
 - A resolver that fails on the database returns the message `internal error`. The C++ service returns the exception text.
 - The inventory call has a 2 second timeout. The C++ client sets no deadline.
 - A query string that cannot be decoded is ignored, so the request uses the default limit and no cursor.
+- `limit=10abc` falls back to 50 here; the C++ service reads it with `atoi` and uses 10.
 - The Kafka producer is asynchronous in both. Here a spawned task waits for the broker and logs a failure after at most 30 seconds (`message.timeout.ms`); the C++ service logs it from the delivery-report callback.
 - `INITIAL_STOCK` must be a positive integer; the C++ service turns an unparsable value into 0. Stock arithmetic is checked, so a huge negative quantity is refused rather than wrapping.
-- Both inventory services start a SKU again from the initial stock once it reaches zero.
 - The order id comes from the `uuid` crate (random, version 4). The C++ service builds the same format by hand.
 - JSON keys follow the field order of the Rust types; the C++ service writes them alphabetically. JSON clients do not depend on key order.
 
@@ -147,4 +149,4 @@ The unit tests use a lazy pool, a lazy gRPC client and a producer that all point
 
 ## Cross-check it yourself
 
-Run `./verify.sh` from the parent directory. It runs 10 checks: order creation (201 and the returned fields), empty sku and zero quantity (422), the order list and its `next_cursor`, a confirmed and a rejected order driven by the inventory call, a GraphQL orders query, and the `order.placed` topic on Kafka.
+Run `./verify.sh` from the parent directory. It runs 10 checks: order creation (201 and a `status` field), empty sku and zero quantity (422), the order list and its `next_cursor`, a confirmed and a rejected order driven by the inventory call, a GraphQL orders query, and the `order.placed` topic on Kafka.

@@ -94,6 +94,20 @@ class RustSelection(unittest.TestCase):
         self.assertEqual(sel["cpp"], {"examples/02-communications/cpp/inventory-service",
                                       "examples/02-communications/cpp/order-service"})
 
+    def test_02_cpp_graphql_schema_change_selects_the_02_rust_workspace(self) -> None:
+        # The Rust schema parity test reads this file with include_str!.
+        sel = ccp.select_for_changes(["examples/02-communications/cpp/order-service/src/graphql/schema.graphql"])
+        self.assertEqual(sel["rust"], {RUST_02})
+        self.assertIn("examples/02-communications/cpp/order-service", sel["cpp"])
+
+    def test_02_rust_graphql_test_reads_the_mapped_schema_path(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        source = (root / RUST_02 / "order-service/src/graphql.rs").read_text()
+        ((cpp_file, workspace),) = ccp.RUST_READS_CPP.items()
+        self.assertEqual(workspace, RUST_02)
+        self.assertTrue((root / cpp_file).is_file())
+        self.assertIn("../../../cpp/order-service/src/graphql/schema.graphql", source)
+
     def test_02_rust_proto_is_a_byte_copy_of_the_cpp_proto(self) -> None:
         root = Path(__file__).resolve().parent.parent / "examples/02-communications"
         self.assertEqual((root / "rust/proto/inventory.proto").read_bytes(),

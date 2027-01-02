@@ -113,7 +113,7 @@ async fn create_order(
     let order = OrderResponse::from(order);
     // Fire and forget: a Kafka failure is logged, never shown to the caller.
     match serde_json::to_vec(&order) {
-        Ok(payload) => state.publisher.publish(payload),
+        Ok(payload) => state.publisher.publish(&payload),
         Err(err) => tracing::error!(error = %err, "could not encode order.placed"),
     }
 

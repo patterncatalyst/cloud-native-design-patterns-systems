@@ -47,6 +47,14 @@ EVERYTHING_TRIGGERS = (
     "scripts/ci_changed_projects.py",
 )
 
+# C++ contract files that a Rust workspace reads at build or test time. A change to one
+# also selects the workspace, which the nearest-project rules would not do.
+# 02's Rust test reads the GraphQL schema with include_str! (order-service/src/graphql.rs).
+RUST_READS_CPP = {
+    "examples/02-communications/cpp/order-service/src/graphql/schema.graphql":
+        "examples/02-communications/rust",
+}
+
 # kind -> marker file glob that makes a directory a project of that kind
 MARKERS = {
     "cpp": "conanfile.py",
@@ -155,6 +163,8 @@ def select_for_changes(changed: list[str]) -> dict[str, set[str]]:
         parts = f.split("/")
         name = parts[-1]
         exists = (ROOT / f).exists()
+        if f in RUST_READS_CPP and (ROOT / RUST_READS_CPP[f]).is_dir():
+            sel["rust"].add(RUST_READS_CPP[f])
         if is_compose(f):
             if exists:
                 sel["compose"].add(f)

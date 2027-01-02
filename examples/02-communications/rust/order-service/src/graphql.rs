@@ -34,6 +34,11 @@ impl From<OrderRow> for OrderNode {
     }
 }
 
+/// The `orders` page size: absent means 10, anything else is held to 1..=100.
+fn clamp_limit(limit: Option<i32>) -> i32 {
+    limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT)
+}
+
 pub struct QueryRoot {
     pool: PgPool,
 }
@@ -44,7 +49,7 @@ impl QueryRoot {
         &self,
         #[graphql(default_with = "Some(DEFAULT_LIMIT)")] limit: Option<i32>,
     ) -> async_graphql::Result<Vec<OrderNode>> {
-        let limit = i64::from(limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT));
+        let limit = i64::from(clamp_limit(limit));
         let rows = repo::list(&self.pool, limit, None)
             .await
             .map_err(internal)?;
@@ -91,6 +96,21 @@ mod tests {
             rest = &tail[end + 1..];
         }
         blocks
+    }
+
+    #[test]
+    fn the_orders_limit_is_held_to_1_through_100() {
+        assert_eq!(clamp_limit(None), 10);
+        for (given, want) in [
+            (0, 1),
+            (1, 1),
+            (100, 100),
+            (101, 100),
+            (-5, 1),
+            (i32::MIN, 1),
+        ] {
+            assert_eq!(clamp_limit(Some(given)), want, "limit {given}");
+        }
     }
 
     #[tokio::test]

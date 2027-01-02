@@ -35,24 +35,34 @@ impl Publisher {
         Ok(Self { producer })
     }
 
-    /// Queues the event and returns at once. A spawned task waits for the broker's
-    /// verdict and logs a failure; the order is already stored by then, so the
-    /// request never fails on Kafka, as in the C++ service.
-    pub fn publish(&self, payload: Vec<u8>) {
-        let producer = self.producer.clone();
-        tokio::spawn(async move {
-            let record = FutureRecord::<(), _>::to(ORDER_PLACED_TOPIC).payload(&payload);
-            match producer.send(record, DELIVERY_TIMEOUT).await {
-                Ok(delivery) => tracing::debug!(
-                    partition = delivery.partition,
-                    offset = delivery.offset,
-                    "order.placed delivered"
-                ),
-                Err((err, _message)) => {
-                    tracing::error!(topic = ORDER_PLACED_TOPIC, error = %err, "kafka delivery failed");
-                }
+    /// Queues the event and returns at once. The enqueue happens here, before the
+    /// caller returns, so a later `flush` sees the message. A spawned task only waits
+    /// for the broker's verdict and logs a failure; the order is already stored by
+    /// then, so the request never fails on Kafka, as in the C++ service.
+    pub fn publish(&self, payload: &[u8]) {
+        let record = FutureRecord::<(), _>::to(ORDER_PLACED_TOPIC).payload(payload);
+        match self.producer.send_result(record) {
+            Ok(delivery) => {
+                tokio::spawn(async move {
+                    match delivery.await {
+                        Ok(Ok(delivered)) => tracing::debug!(
+                            partition = delivered.partition,
+                            offset = delivered.offset,
+                            "order.placed delivered"
+                        ),
+                        Ok(Err((err, _message))) => {
+                            tracing::error!(topic = ORDER_PLACED_TOPIC, error = %err, "kafka delivery failed");
+                        }
+                        Err(_canceled) => {
+                            tracing::error!(topic = ORDER_PLACED_TOPIC, "kafka delivery canceled");
+                        }
+                    }
+                });
             }
-        });
+            Err((err, _record)) => {
+                tracing::error!(topic = ORDER_PLACED_TOPIC, error = %err, "kafka produce failed");
+            }
+        }
     }
 
     /// Waits for queued messages so none is lost on SIGTERM. `flush` blocks, so it
@@ -64,5 +74,18 @@ impl Publisher {
             Ok(Err(err)) => tracing::error!(error = %err, "kafka flush failed"),
             Err(err) => tracing::error!(error = %err, "kafka flush task failed"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn publish_queues_the_message_before_it_returns() {
+        // Nothing listens on this port, so the message stays queued.
+        let publisher = Publisher::new("127.0.0.1:1").unwrap();
+        publisher.publish(b"{}");
+        assert_eq!(publisher.producer.in_flight_count(), 1);
     }
 }
