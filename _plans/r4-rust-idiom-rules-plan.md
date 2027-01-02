@@ -170,7 +170,8 @@ note on Rust test code, verify-step cargo gates, References list. README lines
    CommitMode::Sync label at `events/src/consumer.rs:266`; `--tier ban --fail`
    exits 0 (owner-approved intended hit).
 5. Non-Rust trees (C++, Python, Quarkus examples) give byte-identical scanner
-   output before and after.
+   output before and after (baseline: the scanner and patterns from lgtm-skills
+   `main` before this change).
 6. `gen-catalog.py` regen is clean; SKILL.md and README list Rust.
 7. CI `skills-ok` green, including the self-test step.
 8. Voice scan of new prose: 0 ban-tier, 0 em dashes; no home paths, plan
@@ -195,7 +196,8 @@ note on Rust test code, verify-step cargo gates, References list. README lines
 
 - Validation: first pass NO-GO (two regex defects: a ban-tier false positive
   on `failure = Some(e);` and a tracing `format!` row that only matched code
-  that does not compile, plus five factual errors in the checklist). Repair
+  that does not compile, plus five factual errors in the checklist; 17
+  findings in the validator report, which is not kept). Repair
   round 1 fixed all 17 findings; re-validation GO-WITH-NITS; repair round 2
   fixed the five nits.
 - Code review (Single): APPROVE, no BLOCK. Fixed before push: backslash
