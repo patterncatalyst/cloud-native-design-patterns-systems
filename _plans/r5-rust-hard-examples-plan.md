@@ -1,6 +1,6 @@
 # R5: Rust ports of examples 02, 03, 04 and 06
 
-Status: IN PROGRESS (r5.1). Plan approved by the owner on 2027-01-02 with all
+Status: IN PROGRESS (r5.2). Plan approved by the owner on 2027-01-02 with all
 four recommendations: four code PRs plus a docs PR; no OpenTelemetry in these
 four (match C++); one pin set across workspaces (bump 01 and 05 in r5.1); the
 Rust copy of `inventory.proto` lives in `rust/proto/` with a `cmp` check.
@@ -136,8 +136,8 @@ in 06, tonic-health/tonic-reflection (nothing probes them), tokio
 
 | Sub | Scope | Status |
 |---|---|---|
-| r5.1 | 04; shared prep: reword the `rust-plan.md` R5 row, the `examples.yml` Cargo budget comment, thiserror 2.0.31 + anyhow 1.0.106 in 01 and 05 (re-verify 13/13 and 10/10) | in progress |
-| r5.2 | 02 (tonic, codegen, async-graphql) | todo |
+| r5.1 | 04; shared prep: reword the `rust-plan.md` R5 row, the `examples.yml` Cargo budget comment, thiserror 2.0.31 + anyhow 1.0.106 in 01 and 05 (re-verify 13/13 and 10/10) | done (PR #12, `8b05ccd`, tag r5.1) |
+| r5.2 | 02 (tonic, codegen, async-graphql) | built and verified locally (10/10), PR pending |
 | r5.3 | 03 (DataLoader, reqwest) | todo |
 | r5.4 | 06 (decimal and window port) | todo |
 | r5.5 | docs: results, CLAUDE.md, `rust-plan.md` R5 done, cache usage, measured comment numbers | todo |
@@ -206,7 +206,7 @@ Commits: `feat(r5.x): Rust workspace for example NN`, `ci(r5.x): ...`,
 | tower / tower-http | 0.5.3 / 0.7.1 | all | |
 | http-body-util | 0.1.5 | tests | |
 | serde / serde_json | 1.0.230 / 1.0.158 | all | 06 adds `raw_value` |
-| thiserror | 2.0.31 | all | bump 01/05 from 2.0.30 in r5.1 |
+| thiserror | 2.0.31 | all | bump 01/05 from 2.0.30 in r5.1; crates.io shows 2.0.32 on 2027-01-02, left at 2.0.31 (patch drift, bump in every workspace together later) |
 | anyhow | 1.0.106 | all | bump 01/05 from 1.0.105 in r5.1 |
 | tracing / tracing-subscriber | 0.1.45 / 0.3.24 | all | no OTel in R5 workspaces |
 | sqlx | 0.9.1 | all | no TLS, no macros; `json` in 04 |
@@ -215,9 +215,9 @@ Commits: `feat(r5.x): Rust workspace for example NN`, `ci(r5.x): ...`,
 | tonic / tonic-prost | 0.14.11 | 02, 03 | no TLS |
 | prost | 0.14.6 | 02, 03 | |
 | tonic-prost-build | 0.14.11 | 02, 03 (build) | |
-| prost-build | 0.14.6 | 02, 03 (build) | drop if `Config` re-exported (verify in S1) |
-| protoc-bin-vendored | 3.3.0 | 02, 03 (build) | bundled protoc version to verify in S1 |
-| async-graphql / -axum | 7.2.1 | 02, 03 | `default-features=false`; `dataloader` in 03; Loader trait form to verify in S1 |
+| prost-build | 0.14.6 | none | dropped: `tonic-prost-build` re-exports `Config` (settled in r5.2 S1); the build script uses `tonic_prost_build::Config` |
+| protoc-bin-vendored | 3.3.0 | 02, 03 (build) | bundles libprotoc 36.2 (r5.2 S1) |
+| async-graphql / -axum | 7.2.1 | 02, 03 | `default-features=false` needs no feature for 02 (r5.2); `dataloader` in 03; Loader trait form to verify in r5.3 S1 |
 | reqwest | 0.13.6 | 03 | no default features, `json`; HTTP/1 without defaults to verify in S1 |
 
 Holds: `grpc` 0.9.0 (preview), protox, tonic-build as codegen entry point.
@@ -250,4 +250,25 @@ added; typical ~3.9 GB after R5, bound ~4.9 GB, accepted peak ~5.9 GB.
 
 ## Results
 
-(filled in per sub-iteration)
+### r5.2 S1 findings (example 02)
+
+- `tonic-prost-build` 0.14.11 re-exports `prost_build::Config`: `prost-build` is not a direct dependency.
+- `protoc-bin-vendored` 3.3.0 bundles libprotoc 36.2.
+- The tonic 0.14.11 generated server trait is `#[async_trait]`: the impl needs `#[tonic::async_trait]` (the scan reports it as a watch hit, expected).
+- `async-graphql` 7.2.1 with `default-features = false` needs no feature for 02 (no GraphiQL, no dynamic schema); `async-graphql-axum` exposes `rejection::GraphQLRejection`, which the handler takes to keep the C++ `missing query field` answer.
+- The C++ producer sets no Kafka key; the Rust one sets none either.
+- crates.io moved thiserror to 2.0.32 after the pin; every other pin is the current `max_stable_version`.
+
+### r5.1 (example 04), merged 2027-01-02
+
+- verify.sh 04 8/8 (four runs, one with fresh volumes); 01 13/13 and 05 10/10
+  after the thiserror 2.0.31 / anyhow 1.0.106 bump (lock-only).
+- Cargo gates pass, 10 unit tests; idiom scan 0 ban, 0 watch; image uid 1001
+  gid 0, max GLIBC 2.34, `deps` cached after a source edit.
+- Validation GO-WITH-NITS (Observe section, README claims, CLAUDE.md,
+  `PG_POOL_SIZE` added); Single review APPROVE (ORDER BY on the timestamptz
+  column, README pool wording, selector tests for 04).
+- PR CI: Rust check legs 57 s to 1m29s, image legs 1m30s (04), 1m40s (01),
+  2m57s (05). Main run 53260752296 green.
+- Cache after the main run: 2.96 GB, 355 entries (guard 8 GB). Cargo entry
+  23.9 MiB for three workspaces (the 20.9 MiB entry ages out).

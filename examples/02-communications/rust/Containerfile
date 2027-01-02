@@ -1,0 +1,82 @@
+# examples/02-communications/rust: axum, tonic, async-graphql, sqlx and rdkafka on a Rust 1.101.0 toolchain.
+#
+# One builder compiles the whole workspace; each service has its own runtime stage, and
+# compose picks the stage with build.target.
+# Builder: the official rust image on Debian bookworm, pinned by digest, plus cmake, g++ and
+# make so the rdkafka crate can build librdkafka from source. The protobuf compiler is not
+# installed: the inventory-proto crate gets protoc from protoc-bin-vendored. Bookworm's glibc
+# (2.36) is older than the one in ubi-minimal (2.39), so the binaries start on the runtime
+# image. A newer Debian release would not. Dependencies come from the committed Cargo.lock and
+# every cargo call uses --locked.
+#
+# The build is split into two stages before the runtime. "deps" compiles only the dependencies,
+# including librdkafka and the build-dependencies of the proto crate, from the manifests and
+# placeholder sources, so Docker keeps the result as a layer. It is rebuilt only when a
+# Cargo.toml or Cargo.lock changes; an edit to inventory.proto does not touch it. "builder"
+# starts from it, copies the real sources and the proto file, and compiles them, so an edit
+# to the code recompiles only this workspace's own crates.
+# Runtime: ubi10/ubi-minimal, non-root (UID 1001, group 0), linked against glibc only.
+
+FROM docker.io/library/rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de AS deps
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake g++ make \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY inventory-proto/Cargo.toml inventory-proto/
+COPY inventory-service/Cargo.toml inventory-service/
+COPY order-service/Cargo.toml order-service/
+
+# Compile the dependencies against placeholder sources: an empty lib.rs and a no-op build.rs
+# for the proto crate and an empty main for each service. The placeholder lib does not need
+# the generated code, so the proto file is not copied yet. The cargo clean afterwards removes
+# the placeholder crates' output, so the real sources always compile, whatever their file
+# timestamps. The compiled dependencies and the crate registry stay in this layer.
+# rust-toolchain.toml is not copied: the image already carries the pinned toolchain, and
+# rustup would otherwise try to download the clippy and rustfmt components.
+# Cargo prints unused-dependency warnings here; they come from the placeholder sources.
+RUN mkdir -p inventory-proto/src inventory-service/src order-service/src \
+    && touch inventory-proto/src/lib.rs \
+    && echo 'fn main() {}' > inventory-proto/build.rs \
+    && for svc in inventory-service order-service; do \
+           echo 'fn main() {}' > "${svc}/src/main.rs"; \
+       done \
+    && cargo build --release --locked --workspace \
+    && cargo clean --release --locked --workspace \
+    && rm -rf inventory-proto/src inventory-proto/build.rs inventory-service/src order-service/src
+
+FROM deps AS builder
+
+COPY proto/ proto/
+COPY inventory-proto/ inventory-proto/
+COPY inventory-service/ inventory-service/
+COPY order-service/ order-service/
+RUN cargo build --release --locked --offline --workspace \
+    && mkdir -p /out \
+    && for bin in inventory-service order-service; do \
+           cp "target/release/${bin}" /out/ && strip --strip-all "/out/${bin}"; \
+       done \
+    && rm -rf target
+
+# ---------------------------------------------------------------------------
+# Runtime stages: ubi-minimal, non-root (curl is in the base image for the order-service
+# healthcheck). Each stage ships one binary.
+# ---------------------------------------------------------------------------
+FROM registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795 AS runtime-base
+WORKDIR /tmp
+USER 1001
+
+FROM runtime-base AS inventory-service
+COPY --from=builder --chown=1001:0 --chmod=g=u /out/inventory-service /usr/local/bin/inventory-service
+EXPOSE 50051
+ENTRYPOINT ["/usr/local/bin/inventory-service"]
+
+FROM runtime-base AS order-service
+COPY --from=builder --chown=1001:0 --chmod=g=u /out/order-service /usr/local/bin/order-service
+EXPOSE 8080
+ENV PG_CONNINFO="postgresql://appuser:apppass@postgres:5432/appdb"
+ENV KAFKA_BOOTSTRAP="kafka:9094"
+ENV INVENTORY_ADDR="inventory:50051"
+ENTRYPOINT ["/usr/local/bin/order-service"]
