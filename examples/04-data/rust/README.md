@@ -86,6 +86,7 @@ Ports: order-service 8080, Kafka Connect 8083, Grafana 3000, Postgres 5432, Kafk
 ## Environment variables
 
 - `PG_CONNINFO`: PostgreSQL connection string in URL form (default `postgresql://appuser:apppass@postgres:5432/appdb`)
+- `PG_POOL_SIZE`: maximum pooled connections, a positive integer (default `4`); the service exits at startup on any other value
 - `RUST_LOG`: log filter (default `info`)
 - The Rust build has no TLS support in sqlx, so `sslmode=require` in `PG_CONNINFO` fails; the compose stack uses a plain local connection.
 - The compose file keeps the `OTEL_*` variables from the C++ compose file. Neither implementation reads them.
@@ -93,10 +94,10 @@ Ports: order-service 8080, Kafka Connect 8083, Grafana 3000, Postgres 5432, Kafk
 ## Differences from the C++ implementation
 
 - The C++ service opens a new connection per request; this one uses a pool.
-- A body that is not JSON, is not an object, or gives `quantity` a non-integer value gets 400 with the same `missing sku or quantity` message. The C++ service does not check the type of `quantity`.
+- A body that is not JSON, is not an object, or has a null or non-string `sku` or a non-integer `quantity` gets 400 with the same message. The C++ service stores a null `sku` as an empty string, converts a numeric `sku` to text, cuts a fractional `quantity` down to an integer, and answers 500 for a string `quantity`.
 - A database failure gets 500 `{"error":"internal error"}`. The C++ service names the failing step in the message (`order insert failed`, `commit failed`).
 - The order id comes from the `uuid` crate (random, version 4). The C++ service builds the same format by hand.
-- `GET /outbox` returns `payload` as parsed JSON, as the C++ service does. `jsonb` sorts the keys, so the keys come back in the same order from both.
+- `GET /outbox` returns `payload` as parsed JSON, as the C++ service does. The C++ service writes object keys in alphabetical order (jsoncpp); this one writes fields in declaration order, except `payload`, which both write alphabetically. JSON clients do not depend on key order.
 
 ## Contributor commands
 

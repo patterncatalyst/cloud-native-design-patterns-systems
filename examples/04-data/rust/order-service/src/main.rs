@@ -21,7 +21,6 @@ use crate::config::Config;
 use crate::routes::{AppState, router};
 
 const LISTEN_ADDR: &str = "0.0.0.0:8080";
-const POOL_SIZE: u32 = 4;
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[tokio::main]
@@ -34,11 +33,11 @@ async fn main() -> anyhow::Result<()> {
         .with_ansi(std::io::stdout().is_terminal())
         .init();
 
-    let config = Config::from_env();
+    let config = Config::from_env()?;
     // A lazy pool lets the service start before Postgres does; the pool
     // connects on the first request and reconnects on its own.
     let pool = PgPoolOptions::new()
-        .max_connections(POOL_SIZE)
+        .max_connections(config.pool_size)
         .acquire_timeout(ACQUIRE_TIMEOUT)
         .connect_lazy(&config.pg_conninfo)
         .context("parse PG_CONNINFO")?;

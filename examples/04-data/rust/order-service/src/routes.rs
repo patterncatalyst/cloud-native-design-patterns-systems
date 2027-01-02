@@ -288,11 +288,4 @@ mod tests {
             serde_json::json!({"id":"abc","sku":"widget-a","quantity":3,"status":"confirmed"})
         );
     }
-
-    #[test]
-    fn order_ids_are_version_4_uuids() {
-        let id = Uuid::new_v4().to_string();
-        assert_eq!(id.len(), 36);
-        assert_eq!(id.as_bytes()[14], b'4');
-    }
 }

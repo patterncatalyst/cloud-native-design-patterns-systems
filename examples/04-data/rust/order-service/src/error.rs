@@ -28,7 +28,7 @@ impl IntoResponse for AppError {
             }
             Self::Database(source) => {
                 // The cause goes to the log; the caller gets no detail.
-                tracing::error!("database error: {source}");
+                tracing::error!(error = %source, "database error");
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(ErrorBody {
