@@ -39,6 +39,7 @@ class Selection(unittest.TestCase):
 
 RUST_05 = "examples/05-event-driven/rust"
 RUST_01 = "examples/01-cloud-native-principles/rust"
+RUST_04 = "examples/04-data/rust"
 
 
 class RustSelection(unittest.TestCase):
@@ -60,12 +61,13 @@ class RustSelection(unittest.TestCase):
         self.assertEqual(sel["rust"], set())
 
     def test_select_everything_holds_both_workspaces(self) -> None:
-        self.assertEqual(ccp.select_everything()["rust"], {RUST_01, RUST_05})
+        self.assertEqual(ccp.select_everything()["rust"], {RUST_01, RUST_04, RUST_05})
 
     def test_rust_targets_lists_binaries_in_member_order(self) -> None:
         self.assertEqual(ccp.rust_targets(RUST_05),
                          "order-service, shipping-consumer, notification-consumer")
         self.assertEqual(ccp.rust_targets(RUST_01), "order-service")
+        self.assertEqual(ccp.rust_targets(RUST_04), "order-service")
 
     def test_readme_selects_nothing(self) -> None:
         sel = ccp.select_for_changes([f"{RUST_05}/README.md"])

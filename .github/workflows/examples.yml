@@ -71,8 +71,9 @@ jobs:
   #     ~/.cargo/registry/{index,cache} and ~/.cargo/git/db for all Rust workspaces together
   #     (crate archives only; the extracted registry/src and target/ are never cached). Two
   #     workspaces today, a few hundred crates fetched for x86_64-unknown-linux-gnu only:
-  #     measured 20.9 MiB on 2027-01-01 (`gh cache list --key Linux-cargo-registry-`),
-  #     projected under 100 MB for 18 workspaces. A Cargo.lock
+  #     measured 20.9 MiB on 2027-01-01 (`gh cache list --key Linux-cargo-registry-`) for
+  #     two workspaces; about 50 to 60 MiB projected for six (the protoc-bin-vendored
+  #     archives add to the crate downloads), under 100 MB for 18 workspaces. A Cargo.lock
   #     change writes a new entry and the old one ages out, so at most two at once.
   #       typical adds ~0.02 GB to the ~2.0 GB above; bound adds ~0.05 GB.
   #   - Rust BuildKit layers: see the rust job comment (about 0.8 GB for two workspaces).
