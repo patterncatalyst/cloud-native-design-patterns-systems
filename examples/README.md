@@ -11,7 +11,7 @@ See [PREREQUISITES.md](PREREQUISITES.md) for setup instructions.
 | # | Pattern | Implementation | Infra | Complexity |
 |---|---------|----------------|-------|------------|
 | 01 | [Cloud-Native Principles](01-cloud-native-principles/) | C++, Rust | Postgres, LGTM | Simple |
-| 02 | [Communications](02-communications/) | C++ | Postgres, Kafka, LGTM | Medium |
+| 02 | [Communications](02-communications/) | C++, Rust | Postgres, Kafka, LGTM | Medium |
 | 03 | [Composition](03-composition/) | C++ | Postgres, LGTM | Medium |
 | 04 | [Data](04-data/) | C++, Rust | Postgres, LGTM | Simple |
 | 05 | [Event-Driven Architecture](05-event-driven/) | C++, Rust | Postgres, Kafka, LGTM | Medium |

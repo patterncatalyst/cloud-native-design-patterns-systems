@@ -22,6 +22,9 @@ file is not published. Each entry is the footer text verbatim as it last stood.
 ## R5 r5.1: Rust example 04 and pin bump (2027-01-02)
 `examples/04-data/rust` verify.sh passed 8, failed 0 (Debezium outbox connector running, `order.placed` on Kafka with the event payload). After the thiserror 2.0.31 and anyhow 1.0.106 bump, `examples/01-cloud-native-principles/rust` verify.sh passed 13, failed 0 and `examples/05-event-driven/rust` verify.sh passed 10, failed 0. Cargo gates are green in all three workspaces (10 tests in 04). The 04 image runs as uid 1001, gid 0, needs GLIBC up to 2.34, links only libc, libm, libgcc_s and ld-linux, and logs no `panicked` line on stop.
 
+## R5 r5.2: Rust example 02 (2027-01-02)
+`examples/02-communications/rust` verify.sh passed 10, failed 0 (REST create and validation, cursor pagination, order confirmation and rejection driven by the gRPC stock reservation, a GraphQL orders query, the `order.placed` topic on Kafka), run three times, twice from fresh volumes. Cargo gates are green (28 tests). Both images run as uid 1001, gid 0, need GLIBC up to 2.34, link only libc, libm, libgcc_s and ld-linux, and log no `panicked` line on stop. The `deps` stage stays cached after an edit to a `.rs` file and after an edit to `proto/inventory.proto`.
+
 ## 00-setting-up.md
 conceptual chapter; no runnable code. The patterns named here are defined and applied in their own chapters, where the code ships with a runnable example per language.
 
