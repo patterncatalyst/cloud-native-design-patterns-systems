@@ -29,11 +29,23 @@ credentials, and the container naming convention.
 
 ## Run it
 
-Start the stack:
+The example ships two implementations that write the same order and outbox rows and share one
+`verify.sh`: [`cpp/`](cpp/) (C++23) and [`rust/`](rust/README.md) (Rust 1.101.0). Start either one:
+
+C++:
 
 ```bash
 cd cpp && docker compose up -d --build --wait
 ```
+
+Rust:
+
+```bash
+cd rust && docker compose up -d --build --wait
+```
+
+Both use the same ports and container names, so run one at a time and stop it with
+`docker compose down -v` before starting the other.
 
 Wait for all services including Kafka Connect:
 

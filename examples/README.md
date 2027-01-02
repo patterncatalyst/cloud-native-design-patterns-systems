@@ -13,7 +13,7 @@ See [PREREQUISITES.md](PREREQUISITES.md) for setup instructions.
 | 01 | [Cloud-Native Principles](01-cloud-native-principles/) | C++, Rust | Postgres, LGTM | Simple |
 | 02 | [Communications](02-communications/) | C++ | Postgres, Kafka, LGTM | Medium |
 | 03 | [Composition](03-composition/) | C++ | Postgres, LGTM | Medium |
-| 04 | [Data](04-data/) | C++ | Postgres, LGTM | Simple |
+| 04 | [Data](04-data/) | C++, Rust | Postgres, LGTM | Simple |
 | 05 | [Event-Driven Architecture](05-event-driven/) | C++, Rust | Postgres, Kafka, LGTM | Medium |
 | 06 | [Stream Processing](06-stream-processing/) | C++ | Postgres, Kafka, LGTM | Medium |
 | 09 | [API Registry](09-api-registry/) | Config only | Apicurio, LGTM | Simple |
