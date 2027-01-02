@@ -125,7 +125,7 @@ Both: `RUST_LOG` sets the log filter (default `info`). The Rust build has no TLS
 - A body that is not a JSON object, or has a `sku` that is not a string or a `quantity` that is not an integer, gets 400. A missing field takes its zero value and gets 422, as in the C++ service. The C++ service (jsoncpp) coerces a numeric `sku` to text and accepts `quantity: 2.5` as 2; an array body or `"quantity":"3"` makes it answer 500.
 - A GraphQL body with no `query` answers 200 with `missing query field`, as the C++ service does; an empty `query` string is treated as missing too.
 - A POST to `/graphql` without a JSON `Content-Type` is executed here; the C++ service answers `missing query field`.
-- GraphQL responses carry `Content-Type: application/graphql-response+json`, which `async-graphql-axum` negotiates from the `Accept` header; the C++ service sends `application/json`.
+- GraphQL responses carry `Content-Type: application/graphql-response+json`, which `async-graphql-axum` always sets; the C++ service sends `application/json`.
 - A resolver that fails on the database returns the message `internal error`. The C++ service returns the exception text.
 - The inventory call has a 2 second timeout. The C++ client sets no deadline.
 - A query string that cannot be decoded is ignored, so the request uses the default limit and no cursor.

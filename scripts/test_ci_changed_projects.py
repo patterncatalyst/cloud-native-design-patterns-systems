@@ -103,8 +103,8 @@ class RustSelection(unittest.TestCase):
     def test_02_rust_graphql_test_reads_the_mapped_schema_path(self) -> None:
         root = Path(__file__).resolve().parent.parent
         source = (root / RUST_02 / "order-service/src/graphql.rs").read_text()
-        ((cpp_file, workspace),) = ccp.RUST_READS_CPP.items()
-        self.assertEqual(workspace, RUST_02)
+        cpp_file = "examples/02-communications/cpp/order-service/src/graphql/schema.graphql"
+        self.assertEqual(ccp.RUST_READS_CPP[cpp_file], RUST_02)
         self.assertTrue((root / cpp_file).is_file())
         self.assertIn("../../../cpp/order-service/src/graphql/schema.graphql", source)
 

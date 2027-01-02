@@ -15,6 +15,19 @@ const DELIVERY_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long shutdown waits for queued messages to reach the broker.
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(10);
 
+fn producer_config(bootstrap: &str) -> ClientConfig {
+    let mut config = ClientConfig::new();
+    config
+        .set("bootstrap.servers", bootstrap)
+        .set("acks", "all")
+        .set("enable.idempotence", "true")
+        .set(
+            "message.timeout.ms",
+            DELIVERY_TIMEOUT.as_millis().to_string(),
+        );
+    config
+}
+
 #[derive(Clone)]
 pub struct Publisher {
     producer: FutureProducer,
@@ -23,16 +36,13 @@ pub struct Publisher {
 impl Publisher {
     /// `acks=all` with idempotence on: a retry never duplicates or reorders a message.
     pub fn new(bootstrap: &str) -> Result<Self, KafkaError> {
-        let producer = ClientConfig::new()
-            .set("bootstrap.servers", bootstrap)
-            .set("acks", "all")
-            .set("enable.idempotence", "true")
-            .set(
-                "message.timeout.ms",
-                DELIVERY_TIMEOUT.as_millis().to_string(),
-            )
-            .create()?;
-        Ok(Self { producer })
+        Self::from_config(&producer_config(bootstrap))
+    }
+
+    fn from_config(config: &ClientConfig) -> Result<Self, KafkaError> {
+        Ok(Self {
+            producer: config.create()?,
+        })
     }
 
     /// Queues the event and returns at once. The enqueue happens here, before the
@@ -80,12 +90,26 @@ impl Publisher {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rdkafka::types::RDKafkaErrorCode;
 
     #[tokio::test]
     async fn publish_queues_the_message_before_it_returns() {
-        // Nothing listens on this port, so the message stays queued.
-        let publisher = Publisher::new("127.0.0.1:1").unwrap();
+        // Nothing listens on this port, and the queue holds one message. If
+        // `publish` queued from a spawned task, the current-thread runtime would
+        // not have run it yet and the second send would fit.
+        let mut config = producer_config("127.0.0.1:1");
+        config.set("queue.buffering.max.messages", "1");
+        let publisher = Publisher::from_config(&config).unwrap();
         publisher.publish(b"{}");
-        assert_eq!(publisher.producer.in_flight_count(), 1);
+        let second = publisher
+            .producer
+            .send_result(FutureRecord::<(), _>::to(ORDER_PLACED_TOPIC).payload(b"x"));
+        assert!(matches!(
+            second,
+            Err((
+                KafkaError::MessageProduction(RDKafkaErrorCode::QueueFull),
+                _
+            ))
+        ));
     }
 }
