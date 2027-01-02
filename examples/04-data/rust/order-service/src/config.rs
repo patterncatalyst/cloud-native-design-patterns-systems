@@ -1,7 +1,7 @@
 //! Configuration read from the environment.
 //!
-//! The variable names match the C++ service, so the same compose file and
-//! `verify.sh` work against either one.
+//! `PG_CONNINFO` matches the C++ service, so the same compose file and
+//! `verify.sh` work against either one. `PG_POOL_SIZE` is Rust only.
 
 /// Default connection string, matching the compose stack.
 const DEFAULT_PG_CONNINFO: &str = "postgresql://appuser:apppass@postgres:5432/appdb";

@@ -129,7 +129,7 @@ async fn list_orders(State(state): State<AppState>) -> Result<Json<Vec<OrderView
     // created_at::text keeps the database's own timestamp rendering.
     let rows = sqlx::query_as::<_, OrderRow>(
         "SELECT id, sku, quantity, status, created_at::text AS created_at \
-         FROM orders ORDER BY created_at DESC",
+         FROM orders ORDER BY orders.created_at DESC",
     )
     .fetch_all(&state.pool)
     .await?;
@@ -169,7 +169,7 @@ impl From<OutboxRow> for OutboxView {
 async fn list_outbox(State(state): State<AppState>) -> Result<Json<Vec<OutboxView>>, AppError> {
     let rows = sqlx::query_as::<_, OutboxRow>(
         "SELECT id, aggregate_id, event_type, payload, created_at::text AS created_at \
-         FROM outbox ORDER BY created_at DESC",
+         FROM outbox ORDER BY outbox.created_at DESC",
     )
     .fetch_all(&state.pool)
     .await?;

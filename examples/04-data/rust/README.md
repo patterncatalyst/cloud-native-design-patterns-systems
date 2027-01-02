@@ -29,7 +29,7 @@ rust/
   compose.yaml                 same services, ports and names as cpp/compose.yaml
   order-service/src/
     main.rs                    startup, lazy pool, graceful shutdown
-    config.rs                  PG_CONNINFO from the environment
+    config.rs                  PG_CONNINFO and PG_POOL_SIZE from the environment
     routes.rs                  handlers, DTOs, row types, router tests
     error.rs                   one error type mapped to an HTTP response
 ```
@@ -43,7 +43,7 @@ rust/
 | Row and response types | `OrderRow` and `OutboxRow` map the database; `OrderView` and `OutboxView` are the JSON the API returns |
 | Timestamps | queries select `created_at::text`, so the JSON carries the database's own rendering |
 | Errors | one `AppError` enum; a database failure becomes 500 `{"error":"internal error"}` and the cause goes to the log |
-| Pool | lazy, so the service starts before Postgres and reconnects when it returns; the size is a constant in `main.rs` |
+| Pool | lazy, so the service starts before Postgres and reconnects when it returns; `PG_POOL_SIZE` sets its size |
 
 ### Graceful shutdown
 
@@ -93,7 +93,7 @@ Ports: order-service 8080, Kafka Connect 8083, Grafana 3000, Postgres 5432, Kafk
 
 ## Differences from the C++ implementation
 
-- The C++ service opens a new connection per request; this one uses a pool.
+- The C++ service opens a new connection per request; this one uses a pool sized by `PG_POOL_SIZE`, a variable the C++ service does not have.
 - A body that is not JSON, is not an object, or has a null or non-string `sku` or a non-integer `quantity` gets 400 with the same message. The C++ service stores a null `sku` as an empty string, converts a numeric `sku` to text, cuts a fractional `quantity` down to an integer, and answers 500 for a string `quantity`.
 - A database failure gets 500 `{"error":"internal error"}`. The C++ service names the failing step in the message (`order insert failed`, `commit failed`).
 - The order id comes from the `uuid` crate (random, version 4). The C++ service builds the same format by hand.

@@ -60,7 +60,7 @@ class RustSelection(unittest.TestCase):
         sel = ccp.select_for_changes(["examples/05-event-driven/cpp/order-service/src/main.cpp"])
         self.assertEqual(sel["rust"], set())
 
-    def test_select_everything_holds_both_workspaces(self) -> None:
+    def test_select_everything_holds_all_workspaces(self) -> None:
         self.assertEqual(ccp.select_everything()["rust"], {RUST_01, RUST_04, RUST_05})
 
     def test_rust_targets_lists_binaries_in_member_order(self) -> None:
@@ -68,6 +68,16 @@ class RustSelection(unittest.TestCase):
                          "order-service, shipping-consumer, notification-consumer")
         self.assertEqual(ccp.rust_targets(RUST_01), "order-service")
         self.assertEqual(ccp.rust_targets(RUST_04), "order-service")
+
+    def test_04_source_change_selects_only_the_04_workspace(self) -> None:
+        sel = ccp.select_for_changes([f"{RUST_04}/order-service/src/routes.rs"])
+        self.assertEqual(sel["rust"], {RUST_04})
+        self.assertEqual(sel["cpp"], set())
+
+    def test_shared_schema_change_selects_no_rust(self) -> None:
+        # db/ is inert for image builds in both languages; verify.sh covers it.
+        sel = ccp.select_for_changes(["examples/04-data/db/init/01-schema.sql"])
+        self.assertEqual(sel["rust"], set())
 
     def test_readme_selects_nothing(self) -> None:
         sel = ccp.select_for_changes([f"{RUST_05}/README.md"])
