@@ -7,6 +7,8 @@
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    // prost-build does not emit this itself, and it must precede the fallible call.
+    println!("cargo::rerun-if-changed=../proto/inventory.proto");
     let mut config = tonic_prost_build::Config::new();
     config.protoc_executable(protoc_bin_vendored::protoc_bin_path()?);
     tonic_prost_build::configure().compile_with_config(
@@ -14,6 +16,5 @@ fn main() -> Result<(), Box<dyn Error>> {
         &["../proto/inventory.proto"],
         &["../proto"],
     )?;
-    println!("cargo:rerun-if-changed=../proto/inventory.proto");
     Ok(())
 }

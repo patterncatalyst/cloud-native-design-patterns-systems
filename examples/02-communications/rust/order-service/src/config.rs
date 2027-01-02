@@ -1,7 +1,8 @@
 //! Configuration read from the environment.
 //!
 //! `PG_CONNINFO`, `KAFKA_BOOTSTRAP` and `INVENTORY_ADDR` match the C++ service,
-//! so the same compose file and `verify.sh` work against either one.
+//! so the same `verify.sh` works against either one (each stack has its own
+//! compose file).
 //! `PG_POOL_SIZE` is Rust only.
 
 /// Default connection string, matching the compose stack.

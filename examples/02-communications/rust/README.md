@@ -101,7 +101,7 @@ cd ..
 ./verify.sh
 ```
 
-Ports: order-service 8080, inventory gRPC 50051, Grafana 3000, Postgres 5432, Kafka 9092, OTLP HTTP 4318.
+Ports: order-service 8080, inventory gRPC 50051 (internal to the compose network, not published on the host), Grafana 3000, Postgres 5432, Kafka 9092, OTLP HTTP 4318.
 
 ## Environment variables
 
@@ -131,7 +131,7 @@ Both: `RUST_LOG` sets the log filter (default `info`). The Rust build has no TLS
 - A query string that cannot be decoded is ignored, so the request uses the default limit and no cursor.
 - `limit=10abc` falls back to 50 here; the C++ service reads it with `atoi` and uses 10.
 - The Kafka producer is asynchronous in both. Here a spawned task waits for the broker and logs a failure after at most 30 seconds (`message.timeout.ms`); the C++ service logs it from the delivery-report callback.
-- `INITIAL_STOCK` must be a positive integer; the C++ service turns an unparsable value into 0. Stock arithmetic is checked, so a huge negative quantity is refused rather than wrapping.
+- `INITIAL_STOCK` must be a positive integer; the C++ service turns an unparsable value into 0. Stock arithmetic is checked, so a huge negative quantity is refused rather than wrapping. As in the C++ service, a negative quantity below that limit increases stock; the order service only sends quantities above zero.
 - The order id comes from the `uuid` crate (random, version 4). The C++ service builds the same format by hand.
 - JSON keys follow the field order of the Rust types; the C++ service writes them alphabetically. JSON clients do not depend on key order.
 

@@ -78,24 +78,35 @@ mod tests {
 
     use super::*;
 
-    /// Collapses whitespace and returns each `type Name { ... }` block by name.
+    /// Returns each top-level `type Name { ... }` definition by name, as one
+    /// whitespace-normalised string. Only the token `type` at the top level
+    /// starts a definition, so a field named `type` or `subtype` inside a block
+    /// is never mistaken for one. Fields and argument defaults stay in the text.
     fn type_blocks(sdl: &str) -> BTreeMap<String, String> {
-        let flat = sdl.split_whitespace().collect::<Vec<_>>().join(" ");
+        let padded = sdl.replace('{', " { ").replace('}', " } ");
+        let tokens: Vec<&str> = padded.split_whitespace().collect();
         let mut blocks = BTreeMap::new();
-        let mut rest = flat.as_str();
-        while let Some(start) = rest.find("type ") {
-            let tail = &rest[start..];
-            let Some(end) = tail.find('}') else { break };
-            let block = &tail[..=end];
-            let name = block["type ".len()..]
-                .split_whitespace()
-                .next()
-                .unwrap_or_default()
-                .to_owned();
-            blocks.insert(name, block.to_owned());
-            rest = &tail[end + 1..];
+        let mut i = 0;
+        while i < tokens.len() {
+            if tokens[i] == "type" && tokens.get(i + 2) == Some(&"{") {
+                let end = tokens[i..]
+                    .iter()
+                    .position(|token| *token == "}")
+                    .map_or(tokens.len(), |offset| i + offset + 1);
+                blocks.insert(tokens[i + 1].to_owned(), tokens[i..end].join(" "));
+                i = end;
+            } else {
+                i += 1;
+            }
         }
         blocks
+    }
+
+    #[test]
+    fn a_field_named_type_does_not_start_a_block() {
+        let blocks = type_blocks("type A { type: String! subtype: Int }\ntype B { x: Int }");
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks["A"], "type A { type: String! subtype: Int }");
     }
 
     #[test]

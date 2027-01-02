@@ -122,6 +122,26 @@ mod tests {
         assert_eq!(reply.remaining, 4);
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_reservations_never_oversell() {
+        // Stock 5, two units per request: exactly two of the twenty succeed and
+        // one unit is left. A lost update would grant more. (A request that would
+        // leave exactly zero is avoided: exhausted stock restarts, as in C++.)
+        let svc = std::sync::Arc::new(InventoryService::new(5));
+        let tasks: Vec<_> = (0..20)
+            .map(|_| {
+                let svc = std::sync::Arc::clone(&svc);
+                tokio::spawn(async move { reserve(&svc, "hot", 2).await.reserved })
+            })
+            .collect();
+        let mut granted = 0;
+        for task in tasks {
+            granted += usize::from(task.await.unwrap());
+        }
+        assert_eq!(granted, 2);
+        assert_eq!(reserve(&svc, "hot", 2).await.remaining, 1);
+    }
+
     #[tokio::test]
     async fn an_overflowing_quantity_is_refused() {
         let svc = InventoryService::new(5);

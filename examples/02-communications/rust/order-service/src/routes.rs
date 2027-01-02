@@ -154,7 +154,7 @@ async fn list_orders(
     let rows = repo::list(&state.pool, limit, after).await?;
 
     // A cursor is offered only when the page is full: a short page is the end.
-    let full = i64::try_from(rows.len()).is_ok_and(|n| n == limit);
+    let full = usize::try_from(limit).is_ok_and(|limit| rows.len() == limit);
     let next_cursor = rows.last().filter(|_| full).map(|row| row.id.clone());
     Ok(Json(OrderPage {
         items: rows.into_iter().map(OrderResponse::from).collect(),

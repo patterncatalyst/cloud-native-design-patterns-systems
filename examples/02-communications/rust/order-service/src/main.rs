@@ -62,16 +62,17 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("bind {LISTEN_ADDR}"))?;
     tracing::info!("order service starting on {LISTEN_ADDR}");
 
-    axum::serve(listener, router(state))
+    let served = axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown_signal())
         .await
-        .context("serve")?;
+        .context("serve");
 
     tracing::info!("shutting down");
-    // The server has stopped, so no new events arrive: flush the queued ones.
+    // The server has stopped, whether cleanly or not, so no new events arrive:
+    // flush the queued ones and close the pool before reporting the result.
     publisher.flush().await;
     pool.close().await;
-    Ok(())
+    served
 }
 
 /// Resolves on SIGTERM (container stop) or Ctrl-C.

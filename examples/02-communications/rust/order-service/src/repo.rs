@@ -29,14 +29,26 @@ pub async fn list(
     limit: i64,
     after: Option<&str>,
 ) -> Result<Vec<OrderRow>, sqlx::Error> {
-    sqlx::query_as::<_, OrderRow>(
-        "SELECT id, sku, quantity, status FROM orders \
-         WHERE ($1::text IS NULL OR id > $1) ORDER BY id LIMIT $2",
-    )
-    .bind(after)
-    .bind(limit)
-    .fetch_all(pool)
-    .await
+    match after {
+        None => {
+            sqlx::query_as::<_, OrderRow>(
+                "SELECT id, sku, quantity, status FROM orders ORDER BY id LIMIT $1",
+            )
+            .bind(limit)
+            .fetch_all(pool)
+            .await
+        }
+        Some(after) => {
+            sqlx::query_as::<_, OrderRow>(
+                "SELECT id, sku, quantity, status FROM orders \
+                 WHERE id > $1 ORDER BY id LIMIT $2",
+            )
+            .bind(after)
+            .bind(limit)
+            .fetch_all(pool)
+            .await
+        }
+    }
 }
 
 pub async fn find(pool: &PgPool, id: &str) -> Result<Option<OrderRow>, sqlx::Error> {
