@@ -25,7 +25,7 @@ The letters J, P, Q and S are gaps left by the split; do not reuse them.
 | R0 C++ split | done | Published 2026-12-30 as one commit; ruleset active. GC languages, Example 30 and Appendices J/P/Q/S removed; codetabs cut to C++; CI trimmed; site renamed; Example 28 Newman target ported to C++. `_plans/r0-split-plan.md` has the step table and decisions. |
 | R1 GC-prose rewrite | done | Conceptual mentions of the removed languages and frameworks that R0 left in place, plus a removed-stack CI guard. `_plans/r1-gc-prose-plan.md` has the rule, per-site table and step table. |
 | R1b WebSockets + protobuf | done (PR #2) | Example 16 sends a versioned protobuf `Envelope` in binary frames with `type` dispatch and groups (the role SignalR played), with new `verify.sh` checks; Appendix C's protobuf section grows a C++ tab. Rust maps it onto axum WebSockets + prost in R7 (no maintained SignalR server exists for Rust). Plan: `_plans/r1b-websockets-protobuf-plan.md`. |
-| R3+ Rust | R3 GO with changes | 01 and 05 ported and verified (13/13, 10/10), merged as PR #3; local and CI measurements in `_plans/r3-rust-pilot-results.md`. Owner decision 2027-01-01: GO with changes; r3.2 and r3.3 merged (PRs #6 and #9): the Rust CI cache works, and the owner accepted 05 at about 1.8x; next is R4. The pilot is the go/no-go gate (`_plans/r3-rust-pilot-plan.md`), then the bulk port, per `_plans/rust-plan.md` (crate stack table, iteration plan, risks). R4 adds Rust rules to lgtm-idiomatic-review in lgtm-skills before the bulk port. |
+| R3+ Rust | R3 GO with changes | 01 and 05 ported and verified (13/13, 10/10), merged as PR #3; local and CI measurements in `_plans/r3-rust-pilot-results.md`. Owner decision 2027-01-01: GO with changes; r3.2 and r3.3 merged (PRs #6 and #9): the Rust CI cache works, and the owner accepted 05 at about 1.8x. The pilot is the go/no-go gate (`_plans/r3-rust-pilot-plan.md`), then the bulk port, per `_plans/rust-plan.md` (crate stack table, iteration plan, risks). R4 done (lgtm-skills PR #112): lgtm-idiomatic-review has Rust rules, a checklist and a CI self-test; next is R5, the bulk port, starting with the cache budget decision. |
 | R8 OpenShift Local | planned | Restores Appendix S and `examples/05-event-driven/openshift/` for C++ and Rust from the original repo's commit `e1e2c9b`. Until then OpenShift rules are not carried here. |
 
 Examples flip to **verified** (record in `_plans/verification-log.md`) only after their `verify.sh`
@@ -266,6 +266,7 @@ is a full event-driven-microservices treatment drawn from Bellemare's
 - `_plans/r3-rust-pilot-plan.md` and `_plans/r3-rust-pilot-results.md`: the Rust pilot (01 and 05) and its
   local and CI measurements, including the r3.2 re-measure.
 - `_plans/r3.2-rust-layer-cache-plan.md`: Rust dependency stage, layer cache and split CI legs.
+- `_plans/r4-rust-idiom-rules-plan.md`: Rust rules for the lgtm-idiomatic-review skill (done).
 - Historical, inherited from the original six-language repo (kept for context, not current work):
   `_plans/modernization-plan.md` (pins, S0-S14 status), `_plans/examples-plan.md` (examples
   manifest). Other `_plans/` files (the s9-s14 plans,

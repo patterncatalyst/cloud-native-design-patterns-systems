@@ -1,7 +1,8 @@
 # R4: Rust rules for lgtm-idiomatic-review
 
-Status: IN PROGRESS. Plan approved by the owner on 2027-01-01, with the 05
-`CommitMode::Sync` watch hit kept as intended.
+Status: DONE (2027-01-01). Plan approved by the owner with the 05
+`CommitMode::Sync` watch hit kept as intended. Merged in lgtm-skills PR #112
+(squash `e3bd723`) and installed with `install-all.sh`.
 
 Work happens in the lgtm-skills repo on branch `feat/idiomatic-review-rust`
 (edit the repo first, then `scripts/install-all.sh lgtm-idiomatic-review`).
@@ -52,14 +53,14 @@ fixture files (they would ship in the installed skill).
 
 | # | Step | Files | Status |
 |---|------|-------|--------|
-| 1 | `scan.sh` plumbing | `scripts/scan.sh` | todo |
-| 2 | Rust rows | `scripts/patterns.tsv` | todo |
-| 3 | Self-test | `scripts/self-test.sh` (new) | todo |
-| 4 | Checklist | `references/rust-idioms.md` (new) | todo |
-| 5 | SKILL.md | `SKILL.md` | todo |
-| 6 | README and catalog | `README.md`, `docs/CATALOG.md` | todo |
-| 7 | CI step | `.github/workflows/skills.yml` | todo |
-| 8 | Verify, install, PR | | todo |
+| 1 | `scan.sh` plumbing | `scripts/scan.sh` | done |
+| 2 | Rust rows | `scripts/patterns.tsv` | done |
+| 3 | Self-test | `scripts/self-test.sh` (new) | done |
+| 4 | Checklist | `references/rust-idioms.md` (new) | done |
+| 5 | SKILL.md | `SKILL.md` | done |
+| 6 | README and catalog | `README.md`, `docs/CATALOG.md` | done |
+| 7 | CI step | `.github/workflows/skills.yml` | done |
+| 8 | Verify, install, PR | | done |
 
 ### 1. scan.sh
 
@@ -119,7 +120,7 @@ Append after the C++ section, all rows case-sensitive (`c`):
 | 31 | ban | cargo without --locked in a container or CI build (commit Cargo.lock; --locked everywhere) | `(^\s*\|[;&\|(]\s*\|\brun:\s*\|\bRUN\s+)cargo\s+(build\|test\|check\|clippy\|run\|install\|fetch\|doc\|bench\|nextest)\b` | Containerfile,Dockerfile,yml,yaml | `-` | `--locked\|--frozen` |
 
 In the table `\|` is an escaped pipe for Markdown; the TSV uses a bare `|`.
-11 ban, 20 watch. Row 23 excludes `eprintln!` because `\b` does not match
+10 ban, 21 watch. Row 23 excludes `eprintln!` because `\b` does not match
 after the `e`.
 
 Checklist-only (not safely greppable): format-interpolated tracing messages;
@@ -189,3 +190,22 @@ note on Rust test code, verify-step cargo gates, References list. README lines
   entries.
 - Version drift (axum 0.9, a new edition): labels name versions.
 - Help-range drift: check `--help` by hand.
+
+## Outcome
+
+- Validation: first pass NO-GO (two regex defects: a ban-tier false positive
+  on `failure = Some(e);` and a tracing `format!` row that only matched code
+  that does not compile, plus five factual errors in the checklist). Repair
+  round 1 fixed all 17 findings; re-validation GO-WITH-NITS; repair round 2
+  fixed the five nits.
+- Code review (Single): APPROVE, no BLOCK. Fixed before push: backslash
+  continuations in Containerfiles are joined in the scan mirror (line numbers
+  kept), so the `--locked` rule no longer flags multi-line `RUN` commands; a
+  shared self-test case guards the plumbing for Python, Java, Go and C++;
+  help text ends at a sentinel.
+- Final: 31 Rust rows (10 ban, 21 watch); self-test 65 checks, run in CI;
+  01 Rust 0 hits; 05 Rust one watch hit (`CommitMode::Sync`,
+  `events/src/consumer.rs:266`), ban gate passes; non-Rust scanner output
+  byte-identical to main on both repos' example trees; lgtm-skills CI green.
+- Follow-up: raise the lgtm-skills CI shellcheck gate to `--severity=warning`
+  after existing scripts are cleaned (they fail at warning today).
